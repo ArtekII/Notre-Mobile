@@ -7,12 +7,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:auth": "node tests/run-auth-tests.mjs"
   },
   "dependencies": {
     "@capacitor/core": "8.5.3",
     "@ionic/vue": "9.0.7",
     "@ionic/vue-router": "9.0.7",
+    "firebase": "^13.4.0",
     "ionicons": "8.1.0",
     "vue": "3.5.43",
     "vue-router": "5.4.0"
@@ -22,5 +24,7 @@
     "@vitejs/plugin-vue": "6.0.10",
     "vite": "8.3.4"
   },
-  "engines": { "node": ">=22.12" }
+  "engines": {
+    "node": ">=22.12"
+  }
 }
