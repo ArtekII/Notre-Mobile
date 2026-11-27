@@ -40,7 +40,7 @@ import {
   onIonViewWillEnter,
 } from '@ionic/vue';
 import { authErrorMessage, currentUser, loadUserProfile, logout } from '@/services/auth';
-import type { UserProfile } from '@/services/auth';
+import type { UserProfile } from '@/types/user';
 
 const router = useRouter();
 const profile = ref<UserProfile | null>(null);

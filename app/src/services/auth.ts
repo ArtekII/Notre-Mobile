@@ -8,20 +8,14 @@ import {
 } from 'firebase/auth';
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
-
-export interface UserProfile {
-  nom: string;
-  prenom: string;
-  email: string;
-  timezone: string;
-}
-
-interface Registration extends UserProfile {
-  password: string;
-}
+import type { UserProfile } from '@/types/user';
 
 const session = shallowRef(auth.currentUser);
 export const currentUser = shallowReadonly(session);
+
+ interface Registration extends UserProfile {
+  password: string;
+}
 
 onAuthStateChanged(auth, (user) => {
   session.value = user;
