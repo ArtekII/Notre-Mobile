@@ -22,6 +22,87 @@
       </div>
       <p v-if="logoutError" role="alert">{{ logoutError }}</p>
       <p>Vos tâches apparaîtront ici.</p>
+
+      <h2>Créer une tâche</h2>
+
+<form @submit.prevent="creerTache">
+  <ion-list>
+
+    <ion-item>
+      <ion-input
+        label="Libellé"
+        label-placement="stacked"
+        v-model="formulaire.libelle"
+        required
+      />
+    </ion-item>
+
+    <ion-item>
+      <ion-textarea
+        label="Description"
+        label-placement="stacked"
+        v-model="formulaire.description"
+      />
+    </ion-item>
+
+    <ion-item>
+      <ion-input
+        label="Valeur"
+        label-placement="stacked"
+        type="number"
+        v-model.number="formulaire.valeur"
+        required
+      />
+    </ion-item>
+
+    <ion-item>
+      <ion-select
+        label="Période"
+        v-model="formulaire.periodeId"
+      >
+        <ion-select-option value="ponctuelle">
+          Ponctuelle
+        </ion-select-option>
+
+        <ion-select-option value="quotidienne">
+          Quotidienne
+        </ion-select-option>
+
+        <ion-select-option value="hebdomadaire">
+          Hebdomadaire
+        </ion-select-option>
+
+        <ion-select-option value="mensuelle">
+          Mensuelle
+        </ion-select-option>
+      </ion-select>
+    </ion-item>
+
+    <ion-item>
+      <ion-input
+        label="Catégorie"
+        label-placement="stacked"
+        v-model="formulaire.categorieLibelle"
+      />
+    </ion-item>
+
+    <ion-item v-if="formulaire.periodeId === 'ponctuelle'">
+      <ion-input
+        label="Date d'échéance"
+        label-placement="stacked"
+        type="date"
+        v-model="formulaire.dateEcheance"
+        required
+      />
+    </ion-item>
+
+  </ion-list>
+
+  <ion-button expand="block" type="submit">
+    Créer la tâche
+  </ion-button>
+</form>
+
     </ion-content>
   </ion-page>
 </template>
@@ -38,9 +119,16 @@ import {
   IonTitle,
   IonToolbar,
   onIonViewWillEnter,
+  IonInput,
+  IonTextarea,
+  IonSelect,
+  IonSelectOption,
+  IonItem,
+  IonList,
 } from '@ionic/vue';
 import { authErrorMessage, currentUser, loadUserProfile, logout } from '@/services/auth';
-import type { UserProfile } from '@/types/user';
+import type { UserProfile } from '@/types/todo';
+import type { TacheForm } from '@/services/tache';
 
 const router = useRouter();
 const profile = ref<UserProfile | null>(null);
@@ -49,6 +137,15 @@ const profileError = ref('');
 const signingOut = ref(false);
 const logoutError = ref('');
 let profileRequest = 0;
+const formulaire = ref<TacheForm>({
+  libelle: '',
+  description: null,
+  valeur: 0,
+  periodeId: 'ponctuelle',
+  categorieId: null,
+  categorieLibelle: null,
+  dateEcheance: null,
+});
 
 onIonViewWillEnter(() => {
   profile.value = null;
@@ -91,5 +188,26 @@ async function disconnect() {
   } finally {
     signingOut.value = false;
   }
+}
+
+function creerTache() {
+  if (!formulaire.value.libelle.trim()) {
+    return;
+  }
+
+  if (
+    formulaire.value.periodeId === 'ponctuelle' &&
+    !formulaire.value.dateEcheance
+  ) {
+    return;
+  }
+
+  if (formulaire.value.periodeId !== 'ponctuelle') {
+    formulaire.value.dateEcheance = null;
+  }
+
+  formulaire.value.valeur = Number(formulaire.value.valeur);
+
+  console.log(formulaire.value);
 }
 </script>

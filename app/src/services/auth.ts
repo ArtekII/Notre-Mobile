@@ -8,7 +8,7 @@ import {
 } from 'firebase/auth';
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import type { UserProfile } from '@/types/user';
+import type { UserProfile } from '@/types/todo';
 
 const session = shallowRef(auth.currentUser);
 export const currentUser = shallowReadonly(session);
@@ -61,8 +61,9 @@ export async function loadUserProfile(): Promise<UserProfile> {
   const profile = await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(profileRef);
     if (snapshot.exists()) return snapshot.data() as UserProfile;
-    transaction.set(profileRef, { ...initialProfile, createdAt: serverTimestamp() });
-    return initialProfile;
+    const newProfile = { ...initialProfile, createdAt: serverTimestamp() };
+    transaction.set(profileRef, newProfile);
+    return newProfile as UserProfile;
   });
   if (pendingProfile?.uid === user.uid) pendingProfile = null;
   return profile;
