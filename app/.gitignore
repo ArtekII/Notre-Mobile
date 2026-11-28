@@ -4,3 +4,9 @@ android
 ios
 .env.local
 .env.*.local
+*-debug.log
+.env*
+!.env.example
+emulator-data/
+serviceAccountKey.json
+node_modules/
