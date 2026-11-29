@@ -35,11 +35,11 @@ export function ajouterCategoriesParDefaut(batch: ReturnType<typeof writeBatch>,
 }
 
 // ---------- Lecture ----------
-export async function getCategories(uid: string): Promise<Categorie[]> {
-  const snap = await getDocs(
-    query(collection(db, 'categories'), where('userId', '==', uid), orderBy('ordre'))
-  );
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Categorie, 'id'>) }));
+export async function getCategories(): Promise<Categorie[]> {
+  const snap = await getDocs(collection(db, 'categories'));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<Categorie, 'id'>) }))
+    .sort((a, b) => (a.ordre ?? 999) - (b.ordre ?? 999) || a.libelle.localeCompare(b.libelle));
 }
 
 // ---------- Ajout d'une catégorie personnalisée ----------

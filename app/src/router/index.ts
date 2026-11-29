@@ -22,6 +22,11 @@ const routes = [
     component: () => import('@/views/TachesPage.vue'),
     meta: { requiresAuth: true },
   },
+  {
+    path:'/mes-taches',
+    component:() => import ('@/views/ListeTachesPage.vue'),
+    meta: { requiresAuth:true},
+  },
   { path: '/:pathMatch(.*)*', redirect: '/taches' },
 ];
 

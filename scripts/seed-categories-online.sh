@@ -34,9 +34,9 @@ export GCLOUD_PROJECT="$FIREBASE_PROJECT_ID"
 # Le script utilise un UID optionnel passe en argument.
 unset SEED_UID
 
-if [ ! -f "node_modules/.bin/tsx" ]; then
-    echo "Dependances manquantes. Dans le dossier app, executez :" >&2
-    echo "npm install" >&2
+if [ ! -x "node_modules/.bin/tsx" ]; then
+    echo "Dependances manquantes ou invalides. Dans le dossier app, executez :" >&2
+    echo "rm -rf node_modules && npm install" >&2
     exit 1
 fi
 
@@ -47,7 +47,7 @@ fi
 
 echo "Destination : Firestore EN LIGNE"
 echo "Projet : $FIREBASE_PROJECT_ID"
-echo "Initialisation des categories manquantes des profils users existants."
+echo "Initialisation des categories globales."
 echo
 
-exec sh "node_modules/.bin/tsx" "scripts/seed-categories.ts" "$@"
+exec "./node_modules/.bin/tsx" "scripts/seed-categories.ts" "$@"

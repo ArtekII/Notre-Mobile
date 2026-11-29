@@ -51,7 +51,7 @@ if not exist "scripts\seed-categories.ts" (
 
 echo Destination : Firestore EN LIGNE
 echo Projet : %FIREBASE_PROJECT_ID%
-echo Initialisation des categories manquantes des profils users existants.
+echo Initialisation des categories globales.
 echo.
 
 call "node_modules\.bin\tsx.cmd" "scripts\seed-categories.ts" "%~2"
