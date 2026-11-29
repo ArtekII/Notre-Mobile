@@ -65,6 +65,7 @@ export interface Occurrence {
   periodeId: PeriodeId;
   categorieId: string | null;
   valeur: number;
+  valeurRealisee: number;
 
   datePeriode: string; // 'YYYY-MM-DD' : 1er jour de la période, dans le fuseau de l'utilisateur
   dateDebut: Timestamp | null;

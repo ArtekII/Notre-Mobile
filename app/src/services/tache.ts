@@ -120,6 +120,7 @@ export async function creerTache(
     dateCompletion: null,
     dureeMinutes: null,
     complete: false,
+    valeurRealisee:0
   };
 
   await runTransaction(db, async (tx) => {
