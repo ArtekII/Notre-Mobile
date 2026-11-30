@@ -35,14 +35,22 @@
         <ion-button router-link="/taches">Créer une tâche</ion-button>
       </div>
 
-      <p v-if="tachesTriees.length">
-        Touchez une tâche pour renseigner ce que vous avez fait.
-      </p>
+      <section v-if="tachesTriees.length" class="overview" aria-label="Progression des tâches affichées">
+        <span class="eyebrow">À votre rythme</span>
+        <h1>Chaque petit pas compte.</h1>
+        <p>{{ nombreTerminees }} sur {{ tachesTriees.length }} tâches terminées pour les périodes en cours.</p>
+        <ion-progress-bar :value="nombreTerminees / tachesTriees.length" aria-label="Part des tâches terminées" />
+      </section>
+      <div v-if="tachesTriees.length" class="section-heading">
+        <h2>Vos objectifs</h2><span>{{ tachesTriees.length }} au total</span>
+      </div>
+      <p v-if="tachesTriees.length">Touchez un objectif pour mettre à jour votre progression.</p>
 
       <ion-list v-if="tachesTriees.length">
         <ion-item
           v-for="t in tachesTriees"
           :key="t.id"
+          :class="{ 'task-complete': estComplete(t) }"
           button
           :detail="false"
           :disabled="enCours.includes(t.id)"
@@ -130,6 +138,8 @@ const tachesTriees = computed(() =>
     .filter((t) => periodeChoisie.value === 'toutes' || t.periodeId === periodeChoisie.value)
     .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
 );
+
+const nombreTerminees = computed(() => tachesTriees.value.filter(estComplete).length);
 
 function libellePeriode(id: PeriodeId): string {
   return periodes.value.find((p) => p.id === id)?.libelle ?? id;

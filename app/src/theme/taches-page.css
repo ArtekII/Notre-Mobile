@@ -1,7 +1,4 @@
-.mobile-container { max-width: 36rem; margin: 0 auto; padding-bottom: 24px; }
-h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 8px; }
-.intro { color: var(--ion-color-medium-shade); margin-bottom: 24px; }
-ion-list { border-radius: 16px; overflow: hidden; margin-bottom: 24px; }
-ion-item { --min-height: 72px; }
-form > ion-button { min-height: 48px; }
-[role="alert"] { color: var(--ion-color-danger); }
+.mobile-container { padding-bottom: 16px; }
+ion-input, ion-select, ion-textarea { font-size: 1rem; --highlight-color-focused: var(--ion-color-primary); }
+form > ion-button { margin-top: 24px; }
+.account-note { font-size: .8125rem; overflow-wrap: anywhere; }

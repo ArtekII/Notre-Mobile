@@ -1,32 +1,60 @@
-/*
- * Couleurs de l'application (charte ITUniversity).
- * Ionic utilise ces variables dans tous ses composants :
- * <ion-button color="primary">, <ion-badge color="secondary">...
- */
+/* Palette, surfaces et échelle typographique partagées. */
 :root {
-  --ion-color-primary: #222e76;
-  --ion-color-primary-rgb: 34, 46, 118;
+  --ion-font-family: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --ion-color-primary: #293d8a;
+  --ion-color-primary-rgb: 41, 61, 138;
   --ion-color-primary-contrast: #ffffff;
-  --ion-color-primary-contrast-rgb: 255, 255, 255;
-  --ion-color-primary-shade: #1e2868;
-  --ion-color-primary-tint: #384384;
-
-  --ion-color-secondary: #56b729;
-  --ion-color-secondary-rgb: 118, 183, 41;
-  --ion-color-secondary-contrast: #000000;
-  --ion-color-secondary-contrast-rgb: 0, 0, 0;
-  --ion-color-secondary-shade: #68a124;
-  --ion-color-secondary-tint: #84be3e;
+  --ion-color-primary-contrast-rgb: 255,255,255;
+  --ion-color-primary-shade: #243679;
+  --ion-color-primary-tint: #3e5096;
+  --ion-color-secondary: #287852;
+  --ion-color-secondary-rgb: 40,120,82;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-contrast-rgb: 255,255,255;
+  --ion-color-secondary-shade: #236a48;
+  --ion-color-secondary-tint: #3e8663;
+  --ion-color-success: #24734f;
+  --ion-color-success-rgb: 36,115,79;
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-success-shade: #206546;
+  --ion-color-success-tint: #3a8161;
+  --ion-background-color: #f4f5fa;
+  --ion-text-color: #202943;
+  --ion-color-medium: #667085;
+  --ion-color-medium-shade: #515b70;
+  --ion-color-medium-contrast: #ffffff;
+  --ion-color-light: #f4f5fa;
+  --ion-color-light-shade: #e0e4ef;
+  --app-surface: #ffffff;
+  --app-border: #e1e5ef;
+  --app-muted: #616d83;
+  --app-accent-soft: #e9edfc;
+  --app-shadow: 0 6px 24px rgb(27 39 78 / 5%);
+  --app-text-small: .8125rem;
+  --app-text-body: 1rem;
+  --app-text-title: 1.375rem;
+  --app-text-display: clamp(1.75rem, 6vw, 2.125rem);
 }
-
-/* En mode sombre, le bleu marine est trop foncé : on l'éclaircit */
 @media (prefers-color-scheme: dark) {
   :root {
-    --ion-color-primary: #8f9bea;
-    --ion-color-primary-rgb: 143, 155, 234;
-    --ion-color-primary-contrast: #000000;
-    --ion-color-primary-contrast-rgb: 0, 0, 0;
-    --ion-color-primary-shade: #7e88ce;
-    --ion-color-primary-tint: #9aa5ec;
+    --ion-background-color: #121827;
+    --ion-text-color: #edf0fa;
+    --ion-color-light: #121827;
+    --ion-color-light-shade: #303b51;
+    --ion-color-medium: #a5afc3;
+    --ion-color-medium-shade: #b7c1d4;
+    --ion-color-medium-contrast: #121827;
+    --ion-color-primary: #b0beff;
+    --ion-color-primary-rgb: 176,190,255;
+    --ion-color-primary-contrast: #182347;
+    --ion-color-primary-shade: #9ba7e0;
+    --ion-color-primary-tint: #b8c5ff;
+    --ion-color-success: #8adbb0;
+    --ion-color-success-contrast: #102c20;
+    --app-surface: #1c2538;
+    --app-border: #303b51;
+    --app-muted: #b2bdd2;
+    --app-accent-soft: #2a3655;
+    --app-shadow: none;
   }
 }

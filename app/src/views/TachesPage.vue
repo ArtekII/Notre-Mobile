@@ -13,9 +13,11 @@
 
     <ion-content class="ion-padding mobile-content">
       <div class="mobile-container">
-      <h1>Créer une tâche</h1>
-      <p v-if="profile">{{ profile.prenom }} {{ profile.nom }}</p>
-      <p>{{ currentUser?.email }}</p>
+      <div class="page-intro">
+        <span class="eyebrow">Un pas de plus</span>
+        <h1>Place à votre<br />prochain objectif.</h1>
+        <p>Une petite action aujourd’hui, une habitude demain.</p>
+      </div>
       <p v-if="loadingProfile" role="status">Chargement du profil…</p>
       <div v-if="profileError" role="alert">
         <p>{{ profileError }}</p>
@@ -56,7 +58,8 @@
 
           <ion-item>
             <ion-input
-              label="Valeur"
+              label="Objectif à atteindre"
+              helper-text="Nombre à réaliser. Mettez 0 pour une simple case à cocher."
               label-placement="stacked"
               type="number"
               inputmode="decimal"

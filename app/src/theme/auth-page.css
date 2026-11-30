@@ -26,3 +26,9 @@ input {
 
 input { font-size: 16px; min-height: 48px; }
 ion-button { min-height: 48px; }
+
+.auth-form { margin: 24px auto; padding: 28px 24px; background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 24px; box-shadow: var(--app-shadow); }
+h1 { font-size: var(--app-text-display); font-weight: 750; letter-spacing: -.04em; margin: 12px 0 28px; }
+label { font-size: .875rem; font-weight: 600; }
+input { background: var(--ion-background-color); border-color: var(--app-border); border-radius: 12px; }
+input:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; }

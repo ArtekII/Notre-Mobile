@@ -8,6 +8,7 @@
 
     <ion-content class="ion-padding">
       <form class="auth-form" @submit.prevent="submit">
+        <span class="eyebrow">TODO · Un jour à la fois</span>
         <h1>{{ registration ? 'Créer un compte' : 'Bienvenue dans TODO' }}</h1>
 
         <template v-if="registration">
