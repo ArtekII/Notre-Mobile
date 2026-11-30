@@ -28,6 +28,10 @@ const routes = [
     meta: { requiresAuth:true},
   },
   {
+    path: '/tache-detail',
+    component: () => import('@/views/TacheDetailPage.vue'),
+  },
+  {
   path: '/tableau-de-bord',
   component: () => import('@/views/TableauDeBordPage.vue'),
   // meta: { requiresAuth: true },
