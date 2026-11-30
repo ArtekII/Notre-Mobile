@@ -5,6 +5,7 @@ import { auth } from '@/services/firebase';
 import { currentUser } from '@/services/auth';
 
 const routes = [
+  { path: '/gestion-taches', component: () => import('@/views/GestionTachesPage.vue'), meta: { requiresAuth: true } },
   { path: '/', redirect: '/mes-taches' },
   {
     path: '/connexion',

@@ -6,6 +6,7 @@
           <ion-back-button default-href="/tableau-de-bord" text="Retour" />
         </ion-buttons>
         <ion-title>Détails de la tâche</ion-title>
+        <AccountMenu />
       </ion-toolbar>
     </ion-header>
 
@@ -69,6 +70,7 @@
 </template>
 
 <script setup lang="ts">
+import AccountMenu from '@/components/AccountMenu.vue';
 import MobileNavigation from '@/components/MobileNavigation.vue';
 import {
   IonBackButton,

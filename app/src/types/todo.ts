@@ -37,6 +37,7 @@ export interface Categorie {
 // ---------- Tâches ----------
 /** taches/{tacheId} */
 export interface Tache {
+  remplaceePar?: string;
   id: string;
   userId: string;
   periodeId: PeriodeId;

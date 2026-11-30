@@ -3,6 +3,7 @@
     <ion-header>
       <ion-toolbar>
         <ion-title>Tableau de bord</ion-title>
+        <AccountMenu />
       </ion-toolbar>
 
       <ion-toolbar>
@@ -121,6 +122,7 @@
 </template>
 
 <script setup lang="ts">
+import AccountMenu from '@/components/AccountMenu.vue';
 import MobileNavigation from '@/components/MobileNavigation.vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';

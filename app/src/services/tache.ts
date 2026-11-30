@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDoc,
   query,
   where,
   runTransaction,
@@ -83,7 +84,8 @@ export async function getTachesActives(userId: string): Promise<Tache[]> {
 export async function creerTache(
   userId: string,
   timezone: string,
-  form: TacheForm
+  form: TacheForm,
+  remplacerId?: string
 ): Promise<Tache> {
   const jour = jourDansFuseau(timezone);
   const datePeriode = premierJourPeriode(form.periodeId, jour, form.dateEcheance);
@@ -125,7 +127,13 @@ export async function creerTache(
 
   await runTransaction(db, async (tx) => {
     // Toutes les lectures AVANT les écritures
+    const ancienneRef = remplacerId ? doc(db, 'taches', remplacerId) : null;
+    const ancienne = ancienneRef ? await tx.get(ancienneRef) : null;
+    if (ancienneRef && (!ancienne?.exists() || ancienne.data().userId !== userId || ancienne.data().remplaceePar)) {
+      throw new Error('Cette version ne peut plus être modifiée.');
+    }
     const statsSnap = journaliere ? await tx.get(statsRef) : null;
+    if (ancienneRef) tx.update(ancienneRef, { actif: false, remplaceePar: tacheRef.id });
 
     tx.set(tacheRef, { ...nouvelleTache, createdAt: serverTimestamp() });
     tx.set(occRef, occurrence);
@@ -152,4 +160,35 @@ export async function creerTache(
 
   // Objet pour l'affichage local (createdAt approximatif jusqu'au prochain chargement)
   return { id: tacheRef.id, ...nouvelleTache, createdAt: Timestamp.now() };
+}
+/** Désactivation logique : conserver la tâche et tout son historique. */
+export async function desactiverTache(userId: string, tacheId: string): Promise<void> {
+  const ref = doc(db, 'taches', tacheId);
+  await runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().userId !== userId) {
+      throw new Error('Tâche inaccessible.');
+    }
+    tx.update(ref, { actif: false });
+  });
+}
+
+export async function getTache(userId: string, id: string): Promise<Tache> {
+  const snap = await getDoc(doc(db, 'taches', id));
+  if (!snap.exists() || snap.data().userId !== userId) throw new Error('Tâche inaccessible.');
+  return { id: snap.id, ...snap.data() } as Tache;
+}
+export async function getToutesTaches(userId: string): Promise<Tache[]> {
+  const snap = await getDocs(query(collection(db, 'taches'), where('userId', '==', userId)));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() } as Tache));
+}
+export async function reactiverTache(userId: string, id: string): Promise<void> {
+  const ref = doc(db, 'taches', id);
+  await runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().userId !== userId || snap.data().remplaceePar) {
+      throw new Error('Cette version ne peut pas être réactivée.');
+    }
+    tx.update(ref, { actif: true });
+  });
 }

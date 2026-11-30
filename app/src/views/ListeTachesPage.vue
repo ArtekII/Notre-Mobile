@@ -3,6 +3,8 @@
     <ion-header>
   <ion-toolbar>
     <ion-title>Mes tâches</ion-title>
+        <ion-buttons slot="end"><ion-button router-link="/gestion-taches">Gérer</ion-button></ion-buttons>
+        <AccountMenu />
   </ion-toolbar>
   <ion-toolbar>
     <ion-segment v-model="periodeChoisie" scrollable>
@@ -47,9 +49,8 @@
       <p v-if="tachesTriees.length">Touchez un objectif pour mettre à jour votre progression.</p>
 
       <ion-list v-if="tachesTriees.length">
+        <div v-for="t in tachesTriees" :key="t.id" class="task-entry">
         <ion-item
-          v-for="t in tachesTriees"
-          :key="t.id"
           :class="{ 'task-complete': estComplete(t) }"
           button
           :detail="false"
@@ -87,6 +88,11 @@
             {{ realisee(t) }} / {{ t.valeur }}
           </ion-badge>
         </ion-item>
+        <ion-button class="deactivate-button" fill="clear" size="small"
+          :disabled="enCours.includes(t.id)" :aria-label="`Désactiver ${t.libelle}`" @click="confirmerDesactivation(t)">
+          Désactiver
+        </ion-button>
+        </div>
       </ion-list>
       </div>
     </ion-content>
@@ -95,10 +101,12 @@
 </template>
 
 <script setup lang="ts">
+import AccountMenu from '@/components/AccountMenu.vue';
 import MobileNavigation from '@/components/MobileNavigation.vue';
 import { computed, ref } from 'vue';
 import {
   IonBadge,
+  IonButtons,
   IonButton,
   IonCheckbox,
   IonContent,
@@ -119,6 +127,7 @@ import {
 } from '@ionic/vue';
 import { useTodo } from '@/composables/useTodo';
 import { currentUser, loadUserProfile } from '@/services/auth';
+import { desactiverTache } from '@/services/tache';
 import { enregistrerProgression } from '@/services/occurrences.service';
 import type { PeriodeId, Tache } from '@/types/todo';
 
@@ -180,6 +189,33 @@ async function charger(force = false) {
 async function rafraichir(event: CustomEvent) {
   await charger(true);
   (event.target as HTMLIonRefresherElement).complete();
+}
+
+async function confirmerDesactivation(t: Tache) {
+  const alert = await alertController.create({
+    header: 'Désactiver cette tâche ?',
+    message: 'Elle quittera vos objectifs actifs. Son historique sera conservé.',
+    buttons: [
+      { text: 'Annuler', role: 'cancel' },
+      { text: 'Désactiver', handler: () => { void desactiver(t); } },
+    ],
+  });
+  await alert.present();
+}
+
+async function desactiver(t: Tache) {
+  const uid = currentUser.value?.uid;
+  if (!uid || enCours.value.includes(t.id)) return;
+  enCours.value.push(t.id);
+  actionError.value = '';
+  try {
+    await desactiverTache(uid, t.id);
+    if (currentUser.value?.uid === uid) todo.retirerTache(t.id);
+  } catch {
+    actionError.value = 'Impossible de désactiver cette tâche. Réessayez.';
+  } finally {
+    enCours.value = enCours.value.filter(id => id !== t.id);
+  }
 }
 
 // ---------- Compléter une tâche ----------

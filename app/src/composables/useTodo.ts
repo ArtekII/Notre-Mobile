@@ -122,6 +122,14 @@ export function useTodo() {
     taches.value = [tache, ...taches.value];
   }
 
+  function retirerTache(tacheId: string) {
+    taches.value = taches.value.filter(t => t.id !== tacheId);
+    const { [tacheId]: retiree, ...restantes } = progressions.value;
+    progressions.value = restantes;
+    manquees.value = manquees.value.filter(m => m.tache.id !== tacheId);
+    manqueesCles = '';
+  }
+
   function majProgression(tacheId: string, occurrence: Occurrence, streak?: StreakMaj | null) {
     progressions.value = { ...progressions.value, [tacheId]: occurrence };
     if (streak) {
@@ -144,6 +152,7 @@ export function useTodo() {
     chargerManquees,
     reinitialiser,
     ajouterTache,
+    retirerTache,
     majProgression,
   };
 }

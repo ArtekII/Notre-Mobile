@@ -1,0 +1,2 @@
+.managed-task + .managed-task { border-top: 1px solid var(--app-border); }
+.task-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; }

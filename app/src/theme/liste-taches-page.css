@@ -1,3 +1,6 @@
 .mobile-container { padding-bottom: 16px; }
 ion-item.task-complete { --background: var(--app-accent-soft); }
 ion-item.task-complete h2 { color: var(--ion-color-primary); }
+
+.task-entry + .task-entry { border-top: 1px solid var(--app-border); }
+.deactivate-button { margin: 0 12px 8px; --color: var(--app-muted); }

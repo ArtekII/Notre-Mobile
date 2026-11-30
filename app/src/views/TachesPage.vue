@@ -2,12 +2,8 @@
   <ion-page>
     <ion-header>
       <ion-toolbar>
-        <ion-title>Nouvelle tâche</ion-title>
-        <ion-buttons slot="end">
-          <ion-button :disabled="signingOut" @click="disconnect">
-            {{ signingOut ? 'Déconnexion…' : 'Se déconnecter' }}
-          </ion-button>
-        </ion-buttons>
+        <ion-title>{{ editionId ? 'Modifier la tâche' : 'Nouvelle tâche' }}</ion-title>
+        <AccountMenu />
       </ion-toolbar>
     </ion-header>
 
@@ -15,7 +11,7 @@
       <div class="mobile-container">
       <div class="page-intro">
         <span class="eyebrow">Un pas de plus</span>
-        <h1>Place à votre<br />prochain objectif.</h1>
+        <h1>{{ editionId ? 'Faites évoluer votre objectif.' : 'Place à votre prochain objectif.' }}</h1>
         <p>Une petite action aujourd’hui, une habitude demain.</p>
       </div>
       <p v-if="loadingProfile" role="status">Chargement du profil…</p>
@@ -23,7 +19,6 @@
         <p>{{ profileError }}</p>
         <ion-button fill="outline" :disabled="loadingProfile" @click="fetchProfile">Réessayer</ion-button>
       </div>
-      <p v-if="logoutError" role="alert">{{ logoutError }}</p>
 
 
       <!-- ===== Création ===== -->
@@ -34,7 +29,9 @@
         <ion-button fill="outline" @click="chargerDonnees">Réessayer</ion-button>
       </div>
 
-      <form @submit.prevent="soumettre">
+      <p v-if="editionId">La modification crée une nouvelle version. Les occurrences et la progression antérieures restent inchangées.</p>
+      <p v-if="loadingEdition" role="status">Chargement de la tâche…</p>
+      <form v-if="!loadingEdition" @submit.prevent="soumettre">
         <ion-list>
           <ion-item>
             <ion-input
@@ -112,7 +109,7 @@
         <p v-if="successMessage" role="status">{{ successMessage }}</p>
 
         <ion-button expand="block" type="submit" :disabled="creating">
-          {{ creating ? 'Création…' : 'Créer la tâche' }}
+          {{ creating ? 'Enregistrement…' : editionId ? 'Enregistrer la nouvelle version' : 'Créer la tâche' }}
         </ion-button>
       </form>
       </div>
@@ -122,12 +119,12 @@
 </template>
 
 <script setup lang="ts">
+import AccountMenu from '@/components/AccountMenu.vue';
 import MobileNavigation from '@/components/MobileNavigation.vue';
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import {
   IonButton,
-  IonButtons,
   IonContent,
   IonHeader,
   IonInput,
@@ -142,18 +139,21 @@ import {
   onIonViewWillEnter,
 } from '@ionic/vue';
 import { useTodo } from '@/composables/useTodo';
-import { authErrorMessage, currentUser, loadUserProfile, logout } from '@/services/auth';
-import { creerTache, type TacheForm } from '@/services/tache';
+import { currentUser, loadUserProfile } from '@/services/auth';
+import { creerTache, getTache, type TacheForm } from '@/services/tache';
 import type { UserProfile } from '@/types/todo';
 
-const router = useRouter();
 
 // ---------- Profil / déconnexion ----------
+const route = useRoute();
+const router = useRouter();
+const editionId = ref<string | null>(null);
+const loadingEdition = ref(false);
+const editionChargee = ref(false);
+
 const profile = ref<UserProfile | null>(null);
 const loadingProfile = ref(false);
 const profileError = ref('');
-const signingOut = ref(false);
-const logoutError = ref('');
 let profileRequest = 0;
 
 // ---------- Listes déroulantes (état partagé, chargé une seule fois) ----------
@@ -183,11 +183,35 @@ const formulaire = ref<TacheForm>(formulaireVide());
 
 onIonViewWillEnter(() => {
   profile.value = null;
-  logoutError.value = '';
   successMessage.value = '';
+  void chargerEdition();
   void fetchProfile();
   void chargerDonnees();
 });
+
+async function chargerEdition() {
+  const uid = currentUser.value?.uid;
+  editionId.value = typeof route.query.modifier === 'string' ? route.query.modifier : null;
+  formulaire.value = formulaireVide();
+  description.value = '';
+  formError.value = '';
+  editionChargee.value = false;
+  if (!editionId.value || !uid) return;
+  loadingEdition.value = true;
+  try {
+    const t = await getTache(uid, editionId.value);
+    if (t.remplaceePar) throw new Error('Version remplacée.');
+    formulaire.value = { libelle: t.libelle, description: t.description, valeur: t.valeur,
+      periodeId: t.periodeId, categorieId: t.categorieId, categorieLibelle: t.categorieLibelle,
+      dateEcheance: t.dateEcheance };
+    description.value = t.description ?? '';
+    editionChargee.value = true;
+  } catch {
+    formError.value = 'Impossible de charger cette tâche. Revenez à la gestion des tâches.';
+    // Ne jamais présenter un formulaire vide comme une modification valide.
+    return;
+  } finally { loadingEdition.value = false; }
+}
 
 async function chargerDonnees() {
   const uid = currentUser.value?.uid;
@@ -215,27 +239,8 @@ async function fetchProfile() {
   }
 }
 
-async function disconnect() {
-  if (signingOut.value) return;
-  signingOut.value = true;
-  logoutError.value = '';
-  try {
-    await logout();
-    todo.reinitialiser();
-    profileRequest++;
-    loadingProfile.value = false;
-    profile.value = null;
-    profileError.value = '';
-    await router.replace('/connexion');
-  } catch (cause) {
-    logoutError.value = authErrorMessage(cause);
-  } finally {
-    signingOut.value = false;
-  }
-}
-
 async function soumettre() {
-  if (creating.value) return;
+  if (creating.value || loadingEdition.value || (editionId.value && !editionChargee.value)) return;
   formError.value = '';
   successMessage.value = '';
 
@@ -276,8 +281,13 @@ async function soumettre() {
 
   creating.value = true;
   try {
-    const nouvelle = await creerTache(uid, timezone, payload);
+    const nouvelle = await creerTache(uid, timezone, payload, editionId.value ?? undefined);
+    if (editionId.value) todo.retirerTache(editionId.value);
     todo.ajouterTache(nouvelle);
+    if (editionId.value) {
+      await router.replace('/gestion-taches');
+      return;
+    }
     formulaire.value = formulaireVide();
     description.value = '';
     successMessage.value = 'Tâche créée. Retrouvez-la dans « Mes tâches ».';
