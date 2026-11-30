@@ -7,6 +7,14 @@
         </ion-buttons>
         <ion-title>Tableau de bord</ion-title>
       </ion-toolbar>
+      <ion-toolbar>
+      <ion-segment v-model="periodeChoisie" scrollable>
+        <ion-segment-button value="toutes"><ion-label>Tout</ion-label></ion-segment-button>
+        <ion-segment-button v-for="p in periodes" :key="p.id" :value="String(p.id)">
+          <ion-label>{{ p.libelle }}</ion-label>
+        </ion-segment-button>
+      </ion-segment>
+    </ion-toolbar>
     </ion-header>
 
     <ion-content class="ion-padding">
@@ -81,17 +89,22 @@ import {
   IonRefresherContent,
   IonTitle,
   IonToolbar,
+  IonSegment,
+  IonSegmentButton,
   onIonViewWillEnter,
 } from '@ionic/vue';
 import { currentUser, loadUserProfile } from '@/services/auth';
 import { getTachesActives } from '@/services/tache';
 import { FENETRE, getPeriodesManquees, type PeriodeManquee } from '@/services/manques.service';
-import type { PeriodeId } from '@/types/todo';
+import type { Periode, PeriodeId } from '@/types/todo';
+import { getPeriodes } from '@/services/periodes.service';
 
 const manquees = ref<PeriodeManquee[]>([]);
 const loading = ref(false);
 const charge = ref(false); // true une fois le premier calcul terminé
 const error = ref('');
+const periodes = ref<Periode[]>([]);
+const periodeChoisie = ref<string>('toutes');
 
 const GROUPES: { id: PeriodeId; titre: string }[] = [
   { id: 'journaliere', titre: 'Tâches journalières' },
@@ -102,10 +115,13 @@ const GROUPES: { id: PeriodeId; titre: string }[] = [
 ];
 
 const groupes = computed(() =>
-  GROUPES.map((g) => ({
-    ...g,
-    items: manquees.value.filter((m) => m.tache.periodeId === g.id),
-  })).filter((g) => g.items.length)
+  GROUPES
+    .filter((g) => periodeChoisie.value === 'toutes' || g.id === periodeChoisie.value)
+    .map((g) => ({
+      ...g,
+      items: manquees.value.filter((m) => m.tache.periodeId === g.id),
+    }))
+    .filter((g) => g.items.length)
 );
 
 // ---------- Affichage des dates ----------
@@ -135,6 +151,7 @@ onIonViewWillEnter(() => {
 
 async function charger() {
   const uid = currentUser.value?.uid;
+  periodes.value = await getPeriodes();
   if (!uid) return;
   loading.value = true;
   error.value = '';
