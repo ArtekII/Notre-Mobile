@@ -6,6 +6,19 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
+    // Transactions must be able to observe a missing daily aggregate.
+    match /stats_jour/{id} {
+      allow get: if signedIn()
+        && resource == null
+        && id.size() == request.auth.uid.size() + 11
+        && id == request.auth.uid + '_' + id.split('_')[id.split('_').size() - 1]
+        && id.matches('.*_[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+    // Missing occurrences may only be read for a task owned by the caller.
+    match /occurrences/{id} {
+      allow get: if signedIn() && resource == null
+        && get(/databases/$(database)/documents/taches/$(id.split('_')[0])).data.userId == request.auth.uid;
+    }
     match /{collection}/{id} {
       allow read: if collection == 'periodes' && signedIn();
       allow read, delete: if collection in ['taches', 'occurrences', 'stats_jour', 'categories'] && owns(resource.data);
