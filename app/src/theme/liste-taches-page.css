@@ -1,0 +1,11 @@
+.mobile-container { max-width: 36rem; margin: 0 auto; padding-bottom: 24px; }
+.empty-state { text-align: center; padding: 48px 12px; }
+.empty-state h1 { font-size: 1.5rem; }
+.empty-state p { color: var(--ion-color-medium-shade); line-height: 1.6; }
+ion-list { border-radius: 16px; overflow: hidden; }
+ion-item { --min-height: 88px; --padding-top: 8px; --padding-bottom: 8px; }
+ion-label h2 { font-weight: 600; }
+ion-label p { line-height: 1.5; }
+ion-progress-bar { margin-top: 12px; }
+ion-badge { max-width: 30%; white-space: normal; overflow-wrap: anywhere; }
+[role="alert"] { color: var(--ion-color-danger); }

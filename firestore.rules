@@ -1,21 +1,16 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
+    function signedIn() { return request.auth != null; }
+    function owns(data) { return signedIn() && data.userId == request.auth.uid; }
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
     }
-
-    match /users/{userId} {
-      allow read, write: if isOwner(userId);
-
-      match /tasks/{taskId} {
-        allow read, write: if isOwner(userId);
-      }
-
-      match /occurrences/{occurrenceId} {
-        allow read, write: if isOwner(userId);
-      }
+    match /{collection}/{id} {
+      allow read: if collection == 'periodes' && signedIn();
+      allow read, delete: if collection in ['taches', 'occurrences', 'stats_jour', 'categories'] && owns(resource.data);
+      allow create: if collection in ['taches', 'occurrences', 'stats_jour', 'categories'] && owns(request.resource.data);
+      allow update: if collection in ['taches', 'occurrences', 'stats_jour', 'categories'] && owns(resource.data) && owns(request.resource.data);
     }
   }
 }

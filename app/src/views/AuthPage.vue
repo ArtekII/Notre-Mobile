@@ -111,7 +111,7 @@ async function submit() {
     } else {
       await login(email.value.trim(), password.value);
     }
-    await router.replace('/taches');
+    await router.replace('/mes-taches');
   } catch (cause) {
     error.value = authErrorMessage(cause);
   } finally {
@@ -120,30 +120,4 @@ async function submit() {
 }
 </script>
 
-<style scoped>
-.auth-form {
-  max-width: 28rem;
-  margin: 1rem auto;
-}
-
-label {
-  display: grid;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
-
-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 0.8rem;
-  border: 1px solid var(--ion-color-medium, #777);
-  border-radius: 0.5rem;
-  color: var(--ion-text-color, #000);
-  background: var(--ion-background-color, #fff);
-  font: inherit;
-}
-
-.error-message {
-  color: var(--ion-color-danger, #b71c1c);
-}
-</style>
+<style scoped src="../theme/auth-page.css"></style>

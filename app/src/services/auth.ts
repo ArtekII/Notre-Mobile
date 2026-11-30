@@ -13,7 +13,9 @@ import type { UserProfile } from '@/types/todo';
 const session = shallowRef(auth.currentUser);
 export const currentUser = shallowReadonly(session);
 
- interface Registration extends UserProfile {
+type RegistrationProfile = Omit<UserProfile, 'createdAt'>;
+
+interface Registration extends RegistrationProfile {
   password: string;
 }
 
@@ -22,7 +24,7 @@ onAuthStateChanged(auth, (user) => {
 });
 
 // Keep names available for a retry if profile creation fails after account creation.
-let pendingProfile: { uid: string; profile: UserProfile } | null = null;
+let pendingProfile: { uid: string; profile: RegistrationProfile } | null = null;
 
 export async function register({ password, ...profile }: Registration) {
   const { user } = await createUserWithEmailAndPassword(auth, profile.email, password);

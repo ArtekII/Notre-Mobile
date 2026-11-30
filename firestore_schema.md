@@ -3,17 +3,18 @@
 ## 1. Structure des collections
 
 ```
-users/{uid}                          ← profil (uid = Firebase Auth UID)
- ├── categories/{categorieId}        ← catégories personnalisables
- ├── taches/{tacheId}                ← définition d'une tâche (+ streak)
- ├── occurrences/{tacheId_datePeriode}  ← une instance par période
- └── stats_jour/{YYYY-MM-DD}         ← agrégat pour le dashboard
+users/{uid}                            ← profil
+categories/{categorieId}               ← catégories par utilisateur (userId)
+taches/{tacheId}                       ← définition et streak (userId)
+occurrences/{tacheId}_{datePeriode}     ← progression par période (userId)
+stats_jour/{uid}_{YYYY-MM-DD}          ← agrégats journaliers (userId)
+periodes/{code}                        ← fréquences partagées, lecture seule
 ```
 
 Principes :
-- **Tout est sous `users/{uid}`** : isolation naturelle des données et règles de sécurité simples.
+- **Collections à la racine** : les règles vérifient `userId` et interdisent de changer le propriétaire. Les requêtes des données privées filtrent par utilisateur.
 - **Pas de mot de passe ni d'email à gérer** : Firebase Authentication s'en charge.
-- **Périodes en énumération** dans le code (pas de collection) : `ponctuelle | journaliere | hebdomadaire | mensuelle | annuelle`.
+- **Périodes dans `periodes`**, avec valeurs de secours dans le code : `ponctuelle | journaliere | hebdomadaire | mensuelle | annuelle`.
 - **`occurrences` à plat** (et non imbriquée dans `taches`) pour pouvoir requêter toutes les tâches d'un jour ou d'un mois en une seule requête.
 - **Dénormalisation** (libellé copié dans l'occurrence, etc.) : Firestore n'a pas de JOIN.
 
@@ -27,29 +28,31 @@ Principes :
   "email": "jean@mail.com",
   "nom": "Rakoto",
   "prenom": "Jean",
-  "dateCreation": "<Timestamp>"
+  "createdAt": "<Timestamp>"
 }
 ```
 
-### `users/{uid}/categories/{categorieId}`
+### `categories/{categorieId}`
 ```json
 {
+  "userId": "<uid>",
   "libelle": "Urgent",
   "ordre": 1
 }
 ```
 À créer à l'inscription : Urgent, Important, Pas important.
 
-### `users/{uid}/taches/{tacheId}`
+### `taches/{tacheId}`
 ```json
 {
+  "userId": "<uid>",
   "libelle": "Faire du sport",
   "description": "30 min minimum",
   "valeur": 2,
-  "periode": "journaliere",
+  "periodeId": "journaliere",
   "categorieId": "abc123",
   "categorieLibelle": "Important",
-  "dateCreation": "<Timestamp>",
+  "createdAt": "<Timestamp>",
   "dateEcheance": null,
   "actif": true,
 
@@ -60,14 +63,16 @@ Principes :
 ```
 `dateEcheance` ne sert que pour les tâches `ponctuelle` (format `YYYY-MM-DD`).
 
-### `users/{uid}/occurrences/{tacheId}_{datePeriode}`
+### `occurrences/{tacheId}_{datePeriode}`
 ID déterministe, par exemple `abc123_2026-11-28` : empêche les doublons.
 
 ```json
 {
+  "userId": "<uid>",
+  "valeurRealisee": 0,
   "tacheId": "abc123",
   "libelle": "Faire du sport",
-  "periode": "journaliere",
+  "periodeId": "journaliere",
   "categorieId": "abc123",
   "valeur": 2,
 
@@ -91,9 +96,11 @@ ID déterministe, par exemple `abc123_2026-11-28` : empêche les doublons.
 
 Les chaînes ISO se trient et se comparent correctement, donc les requêtes par plage fonctionnent. Les dates sont à calculer dans le fuseau de l'utilisateur.
 
-### `users/{uid}/stats_jour/{YYYY-MM-DD}`
+### `stats_jour/{uid}_{YYYY-MM-DD}`
 ```json
 {
+  "userId": "<uid>",
+  "jour": "2026-11-28",
   "total": 6,
   "terminees": 6,
   "taux": 100,
@@ -144,19 +151,8 @@ Firestore crée les index simples automatiquement. À déclarer pour les requêt
 
 ---
 
-## 5. Règles de sécurité (`firestore.rules`)
+## 5. Sécurité
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+Voir `firestore.rules`, source de référence : profils accessibles uniquement à leur utilisateur ; collections privées protégées par `userId`, propriétaire immuable ; périodes en lecture seule pour les utilisateurs connectés.
 
-      match /{sousCollection}/{docId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
-      }
-    }
-  }
-}
-```
+Les occurrences journalières manquantes sont créées au chargement de la liste pour inclure les tâches non commencées dans les totaux. Les statistiques ne concernent que les tâches journalières. Aucun traitement planifié ne crée de données lorsque l’application reste fermée.
