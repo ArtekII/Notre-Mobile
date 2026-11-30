@@ -1,5 +1,5 @@
 // src/services/occurrences.service.ts
-import { doc, getDoc, runTransaction, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDocs, query, runTransaction, Timestamp, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { jourDansFuseau, premierJourPeriode } from './tache';
 import type {
@@ -33,20 +33,49 @@ export function estTerminee(valeur: number, valeurRealisee: number): boolean {
   return valeur === 0 ? valeurRealisee > 0 : valeurRealisee >= valeur;
 }
 
+/** Découpe une liste pour respecter la limite de 10 valeurs d'un `where('champ', 'in', …)`. */
+export function lotsDe<T>(valeurs: T[], taille = 10): T[][] {
+  const lots: T[][] = [];
+  for (let i = 0; i < valeurs.length; i += taille) lots.push(valeurs.slice(i, i + taille));
+  return lots;
+}
+
 // ---------- Lecture : occurrence en cours de chaque tâche ----------
+/**
+ * Une seule requête pour toutes les tâches (au lieu d'un getDoc par tâche).
+ * Les dates de période courante sont au plus une par type de périodicité :
+ * elles tiennent donc dans un `in` Firestore (découpé en lots de 10).
+ */
 export async function getProgressions(
+  userId: string,
   timezone: string,
   taches: Tache[]
 ): Promise<Record<string, Occurrence>> {
-  const entrees = await Promise.all(
-    taches.map(async (t) => {
-      const { occId } = periodeCourante(t, timezone);
-      const snap = await getDoc(doc(db, 'occurrences', occId));
-      if (!snap.exists()) return null;
-      return [t.id, { id: snap.id, ...(snap.data() as NouvelleOccurrence) }] as [string, Occurrence];
-    })
-  );
-  return Object.fromEntries(entrees.filter((e): e is [string, Occurrence] => e !== null));
+  if (!taches.length) return {};
+
+  const attendues = new Map<string, string>(); // occId -> tacheId
+  const dates = new Set<string>();
+  for (const t of taches) {
+    const { occId, datePeriode } = periodeCourante(t, timezone);
+    attendues.set(occId, t.id);
+    dates.add(datePeriode);
+  }
+
+  const progressions: Record<string, Occurrence> = {};
+  for (const lot of lotsDe([...dates])) {
+    const snap = await getDocs(
+      query(
+        collection(db, 'occurrences'),
+        where('userId', '==', userId),
+        where('datePeriode', 'in', lot)
+      )
+    );
+    snap.forEach((d) => {
+      const tacheId = attendues.get(d.id);
+      if (tacheId) progressions[tacheId] = { id: d.id, ...(d.data() as NouvelleOccurrence) };
+    });
+  }
+  return progressions;
 }
 
 // ---------- Écriture : enregistrer ce qui a été fait ----------

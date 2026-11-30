@@ -35,8 +35,28 @@ export function ajouterCategoriesParDefaut(batch: ReturnType<typeof writeBatch>,
 }
 
 // ---------- Lecture ----------
-export async function getCategories(): Promise<Categorie[]> {
-  const snap = await getDocs(collection(db, 'categories'));
+export async function getCategories(userId: string): Promise<Categorie[]> {
+  const snap = await getDocs(
+    query(collection(db, 'categories'), where('userId', '==', userId))
+  );
+
+  if (snap.empty) {
+    // Comptes créés avant l'ajout des catégories au profil : on les initialise.
+    const parDefaut: Categorie[] = CATEGORIES_PAR_DEFAUT.map((c) => ({
+      id: `${userId}_${c.slug}`,
+      libelle: c.libelle,
+      ordre: c.ordre,
+    }));
+    try {
+      const batch = writeBatch(db);
+      ajouterCategoriesParDefaut(batch, userId);
+      await batch.commit();
+    } catch (e) {
+      console.warn('[categories] initialisation ignorée :', e);
+    }
+    return parDefaut;
+  }
+
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<Categorie, 'id'>) }))
     .sort((a, b) => (a.ordre ?? 999) - (b.ordre ?? 999) || a.libelle.localeCompare(b.libelle));

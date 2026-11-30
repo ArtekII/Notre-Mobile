@@ -1,16 +1,17 @@
 // src/services/manques.service.ts
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from './firebase';
+import { lotsDe } from './occurrences.service';
 import { jourDansFuseau, premierJourPeriode } from './tache';
 import type { NouvelleOccurrence, PeriodeId, Tache } from '@/types/todo';
 
 type PeriodeRecurrente = Exclude<PeriodeId, 'ponctuelle'>;
 
-/** Nombre de périodes passées analysées (limite le nombre de lectures) */
+/** Nombre de périodes passées analysées (limite le nombre de documents lus) */
 export const FENETRE: Record<PeriodeRecurrente, number> = {
-  journaliere: 30,
-  hebdomadaire: 12,
-  mensuelle: 12,
+  journaliere: 14,
+  hebdomadaire: 8,
+  mensuelle: 6,
   annuelle: 2,
 };
 
@@ -129,15 +130,25 @@ export async function getPeriodesManquees(
     snap.forEach((d) => occurrences.set(d.id, d.data() as NouvelleOccurrence));
   }
 
-  // Tâches ponctuelles : lecture directe (leur échéance peut être ancienne)
-  await Promise.all(
-    prevus
-      .filter((p) => p.tache.periodeId === 'ponctuelle')
-      .map(async (p) => {
-        const s = await getDoc(doc(db, 'occurrences', `${p.tache.id}_${p.datePeriode}`));
-        if (s.exists()) occurrences.set(s.id, s.data() as NouvelleOccurrence);
-      })
-  );
+  // Tâches ponctuelles : leur échéance peut être ancienne, on les regroupe dans
+  // un `in` plutôt que de faire un getDoc par tâche.
+  const datesPonctuelles = [
+    ...new Set(
+      prevus
+        .filter((p) => p.tache.periodeId === 'ponctuelle')
+        .map((p) => p.datePeriode)
+    ),
+  ];
+  for (const lot of lotsDe(datesPonctuelles)) {
+    const snap = await getDocs(
+      query(
+        collection(db, 'occurrences'),
+        where('userId', '==', userId),
+        where('datePeriode', 'in', lot)
+      )
+    );
+    snap.forEach((d) => occurrences.set(d.id, d.data() as NouvelleOccurrence));
+  }
 
   const manquees: PeriodeManquee[] = [];
   for (const p of prevus) {

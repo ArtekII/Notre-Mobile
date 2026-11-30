@@ -136,11 +136,10 @@ import {
   IonToolbar,
   onIonViewWillEnter,
 } from '@ionic/vue';
+import { useTodo } from '@/composables/useTodo';
 import { authErrorMessage, currentUser, loadUserProfile, logout } from '@/services/auth';
 import { creerTache, type TacheForm } from '@/services/tache';
-import { getPeriodes } from '@/services/periodes.service';
-import { getCategories } from '@/services/categories.service';
-import type { Categorie, Periode, UserProfile } from '@/types/todo';
+import type { UserProfile } from '@/types/todo';
 
 const router = useRouter();
 
@@ -152,9 +151,10 @@ const signingOut = ref(false);
 const logoutError = ref('');
 let profileRequest = 0;
 
-// ---------- Listes déroulantes ----------
-const periodes = ref<Periode[]>([]);
-const categories = ref<Categorie[]>([]);
+// ---------- Listes déroulantes (état partagé, chargé une seule fois) ----------
+const todo = useTodo();
+const periodes = todo.periodes;
+const categories = todo.categories;
 const listeError = ref('');
 
 // ---------- Formulaire ----------
@@ -187,21 +187,8 @@ onIonViewWillEnter(() => {
 async function chargerDonnees() {
   const uid = currentUser.value?.uid;
   if (!uid) return;
-  listeError.value = '';
-  // Chaque chargement est indépendant : l'échec de l'un n'empêche pas l'autre.
-  const [p, c] = await Promise.allSettled([getPeriodes(), getCategories()]);
-  if (currentUser.value?.uid !== uid) return;
-
-  const erreurs: string[] = [];
-  if (p.status === 'fulfilled') periodes.value = p.value;
-  else { console.error('[periodes]', p.reason); erreurs.push('périodes'); }
-
-  if (c.status === 'fulfilled') categories.value = c.value;
-  else { console.error('[categories]', c.reason); erreurs.push('catégories'); }
-
-  if (erreurs.length) {
-    listeError.value = `Impossible de charger : ${erreurs.join(', ')}. Détail dans la console.`;
-  }
+  await todo.charger(uid);
+  listeError.value = todo.erreur.value;
 }
 
 async function fetchProfile() {
@@ -229,6 +216,7 @@ async function disconnect() {
   logoutError.value = '';
   try {
     await logout();
+    todo.reinitialiser();
     profileRequest++;
     loadingProfile.value = false;
     profile.value = null;
@@ -283,7 +271,8 @@ async function soumettre() {
 
   creating.value = true;
   try {
-    await creerTache(uid, timezone, payload);
+    const nouvelle = await creerTache(uid, timezone, payload);
+    todo.ajouterTache(nouvelle);
     formulaire.value = formulaireVide();
     description.value = '';
     successMessage.value = 'Tâche créée. Retrouvez-la dans « Voir mes tâches ».';

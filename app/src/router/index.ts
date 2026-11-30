@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router';
 import { watch } from 'vue';
+import { useTodo } from '@/composables/useTodo';
 import { auth } from '@/services/firebase';
 import { currentUser } from '@/services/auth';
 
@@ -52,8 +53,11 @@ router.beforeEach(async (to) => {
 });
 
 watch(currentUser, async (user) => {
-  if (!user && router.currentRoute.value.meta.requiresAuth) {
-    await router.replace('/connexion');
+  if (!user) {
+    useTodo().reinitialiser();
+    if (router.currentRoute.value.meta.requiresAuth) {
+      await router.replace('/connexion');
+    }
   }
 });
 

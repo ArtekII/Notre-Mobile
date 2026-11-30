@@ -29,7 +29,6 @@
       <ion-button fill="outline" :disabled="loading" @click="charger">Réessayer</ion-button>
     </div>
     <p v-else-if="!loading && !tachesTriees.length">Vous n'avez encore aucune tâche.</p>
-    <p v-if="progressError" role="alert">{{ progressError }}</p>
     <p v-if="actionError" role="alert">{{ actionError }}</p>
 
       <p v-else-if="!loading && !tachesTriees.length">
@@ -109,19 +108,18 @@ import {
   alertController,
   onIonViewWillEnter,
 } from '@ionic/vue';
+import { useTodo } from '@/composables/useTodo';
 import { currentUser, loadUserProfile } from '@/services/auth';
-import { getTachesActives } from '@/services/tache';
-import { getPeriodes } from '@/services/periodes.service';
-import { enregistrerProgression, getProgressions } from '@/services/occurrences.service';
-import { Categorie, type Occurrence, type Periode, type PeriodeId, type Tache } from '@/types/todo';
+import { enregistrerProgression } from '@/services/occurrences.service';
+import type { PeriodeId, Tache } from '@/types/todo';
 
-const taches = ref<Tache[]>([]);
-const periodes = ref<Periode[]>([]);
-const progressions = ref<Record<string, Occurrence>>({}); // clé = id de la tâche
+const todo = useTodo();
+const taches = todo.taches;
+const periodes = todo.periodes;
+const progressions = todo.progressions; // clé = id de la tâche
+const loading = todo.chargement;
+const error = todo.erreur;
 const timezone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
-const loading = ref(false);
-const error = ref('');
-const progressError = ref('');
 const actionError = ref('');
 const enCours = ref<string[]>([]); // ids des tâches en cours d'enregistrement
 const periodeChoisie = ref<string>('toutes');
@@ -148,54 +146,28 @@ function ratio(t: Tache): number {
 }
 
 // ---------- Chargement ----------
-// Rechargé à chaque entrée dans la vue : une tâche créée entre-temps apparaît.
+// Les données sont mises en cache dans useTodo : l'entrée dans la vue ne relance
+// pas de requête réseau, seul le pull-to-refresh le fait.
 onIonViewWillEnter(() => {
   void charger();
 });
 
-async function charger() {
+async function charger(force = false) {
   const uid = currentUser.value?.uid;
   if (!uid) return;
 
-  loading.value = true;
-  error.value = '';
-  progressError.value = '';
   actionError.value = '';
   try {
-    const [t, p, profil] = await Promise.allSettled([
-      getTachesActives(uid),
-      getPeriodes(),
-      loadUserProfile(),
-    ]);
-    if (currentUser.value?.uid !== uid) return;
-
-    if (p.status === 'fulfilled') periodes.value = p.value;
-    if (profil.status === 'fulfilled' && profil.value?.timezone) {
-      timezone.value = profil.value.timezone;
-    }
-
-    if (t.status !== 'fulfilled') {
-      console.error('[taches]', t.reason);
-      error.value = 'Impossible de charger vos tâches. Réessayez.';
-      return;
-    }
-    taches.value = t.value;
-
-    try {
-      const prog = await getProgressions(timezone.value, t.value);
-      if (currentUser.value?.uid !== uid) return;
-      progressions.value = prog;
-    } catch (e) {
-      console.error('[progressions]', e);
-      progressError.value = 'Votre progression n’a pas pu être chargée.';
-    }
-  } finally {
-    loading.value = false;
+    const profil = await loadUserProfile();
+    if (profil?.timezone) timezone.value = profil.timezone;
+  } catch {
+    /* fuseau du navigateur par défaut */
   }
+  await todo.charger(uid, force);
 }
 
 async function rafraichir(event: CustomEvent) {
-  await charger();
+  await charger(true);
   (event.target as HTMLIonRefresherElement).complete();
 }
 
@@ -240,8 +212,7 @@ async function enregistrer(t: Tache, valeur: number) {
   enCours.value.push(t.id);
   try {
     const { occurrence, streak } = await enregistrerProgression(uid, timezone.value, t, valeur);
-    progressions.value = { ...progressions.value, [t.id]: occurrence };
-    if (streak) Object.assign(t, streak);
+    todo.majProgression(t.id, occurrence, streak);
   } catch (e) {
     console.error('[enregistrerProgression]', e);
     actionError.value = 'Votre progression n’a pas pu être enregistrée. Réessayez.';

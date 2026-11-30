@@ -1,6 +1,10 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
-import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import {
+  connectFirestoreEmulator,
+  enableMultiTabIndexedDbPersistence,
+  getFirestore,
+} from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -33,3 +37,19 @@ if (import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
+
+/**
+ * Cache local Firestore : les données déjà lues sont disponibles immédiatement
+ * (et hors ligne) au lieu d'attendre le premier aller-retour réseau.
+ * À activer avant la première requête, donc ici au chargement du module.
+ * `typeof indexedDB` protège les tests SSR, qui n'ont pas de navigateur.
+ */
+export const persistanceActivee: Promise<boolean> =
+  typeof indexedDB !== 'undefined'
+    ? enableMultiTabIndexedDbPersistence(db)
+        .then(() => true)
+        .catch((error) => {
+          console.warn('[firebase] persistance locale indisponible :', error);
+          return false;
+        })
+    : Promise.resolve(false);

@@ -9,7 +9,7 @@
       </ion-toolbar>
 
       <ion-toolbar>
-        <ion-segment v-model="vue">
+        <ion-segment v-model="vue" @ionChange="onChangeVue">
           <ion-segment-button value="manquees"><ion-label>Non accomplies</ion-label></ion-segment-button>
           <ion-segment-button value="calendrier"><ion-label>Calendrier</ion-label></ion-segment-button>
         </ion-segment>
@@ -146,23 +146,23 @@ import {
   IonToolbar,
   onIonViewWillEnter,
 } from '@ionic/vue';
+import { useTodo } from '@/composables/useTodo';
 import { currentUser, loadUserProfile } from '@/services/auth';
-import { getTachesActives } from '@/services/tache';
-import { FENETRE, getPeriodesManquees, type PeriodeManquee } from '@/services/manques.service';
-import { getPeriodes } from '@/services/periodes.service';
+import { FENETRE } from '@/services/manques.service';
 import { getAccompliesLe, type Accomplie } from '@/services/accomplies.service';
 import { detailCourant } from '@/services/detail.store';
-import type { Periode, PeriodeId, Tache } from '@/types/todo';
+import type { PeriodeId } from '@/types/todo';
 
 const router = useRouter();
 
-// ---------- État ----------
-const manquees = ref<PeriodeManquee[]>([]);
-const taches = ref<Tache[]>([]);
-const loading = ref(false);
-const charge = ref(false);
+// ---------- État (données partagées, chargées une seule fois par session) ----------
+const todo = useTodo();
+const manquees = todo.manquees;
+const taches = todo.taches;
+const periodes = todo.periodes;
+const loading = todo.chargement;
+const charge = todo.charge;
 const error = ref('');
-const periodes = ref<Periode[]>([]);
 const periodeChoisie = ref<string>('toutes');
 const vue = ref<string>('manquees');
 const accomplies = ref<Accomplie[]>([]);
@@ -201,23 +201,44 @@ const accompliesFiltrees = computed(() =>
 );
 
 // ---------- Calendrier ----------
+let jourEnCours: { jour: string; promesse: Promise<void> } | null = null;
+
 async function chargerJour() {
   const uid = currentUser.value?.uid;
   if (!uid) return;
-  chargementJour.value = true;
+
+  const jour = jourChoisi.value.slice(0, 10);
+  if (jourEnCours?.jour === jour) return jourEnCours.promesse;
+
+  const promesse = (async () => {
+    chargementJour.value = true;
+    try {
+      accomplies.value = await getAccompliesLe(uid, jour);
+    } catch (e) {
+      console.error('[accomplies]', e);
+      accomplies.value = [];
+    } finally {
+      chargementJour.value = false;
+    }
+  })();
+
+  jourEnCours = { jour, promesse };
   try {
-    accomplies.value = await getAccompliesLe(uid, jourChoisi.value.slice(0, 10));
-  } catch (e) {
-    console.error('[accomplies]', e);
-    accomplies.value = [];
+    await promesse;
   } finally {
-    chargementJour.value = false;
+    if (jourEnCours?.promesse === promesse) jourEnCours = null;
   }
 }
 
-watch([jourChoisi, vue], () => {
+// Le changement d'onglet est géré par onChangeVue : ici on ne surveille que la date,
+// pour éviter deux chargements quand on entre dans la vue « Calendrier ».
+watch(jourChoisi, () => {
   if (vue.value === 'calendrier') void chargerJour();
 });
+
+function onChangeVue(event: CustomEvent) {
+  if (event.detail.value === 'calendrier') void chargerJour();
+}
 
 // ---------- Affichage des dates ----------
 function fmt(iso: string, opts: Intl.DateTimeFormatOptions): string {
@@ -313,11 +334,10 @@ onIonViewWillEnter(() => {
   if (vue.value === 'calendrier') void chargerJour();
 });
 
-async function charger() {
+async function charger(force = false) {
   const uid = currentUser.value?.uid;
-  periodes.value = await getPeriodes();
   if (!uid) return;
-  loading.value = true;
+
   error.value = '';
   try {
     let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -328,22 +348,22 @@ async function charger() {
       /* fuseau du navigateur par défaut */
     }
 
-    const tachesActives = await getTachesActives(uid);
-    const resultat = await getPeriodesManquees(uid, timezone, tachesActives);
+    // Le store évite de relire Firestore si les données sont déjà en cache.
+    await todo.charger(uid, force);
     if (currentUser.value?.uid !== uid) return;
-    taches.value = tachesActives;
-    manquees.value = resultat;
-    charge.value = true;
+    if (todo.erreur.value) {
+      error.value = todo.erreur.value;
+      return;
+    }
+    await todo.chargerManquees(uid, timezone, force);
   } catch (e) {
     console.error('[tableau de bord]', e);
     error.value = 'Impossible de calculer les tâches non accomplies. Détail dans la console.';
-  } finally {
-    loading.value = false;
   }
 }
 
 async function rafraichir(event: CustomEvent) {
-  await charger();
+  await charger(true);
   if (vue.value === 'calendrier') await chargerJour();
   (event.target as HTMLIonRefresherElement).complete();
 }

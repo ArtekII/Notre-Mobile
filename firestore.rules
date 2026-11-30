@@ -2,20 +2,70 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
+    function connecte() {
+      return request.auth != null;
+    }
+
+    function estProprietaire(userId) {
+      return connecte() && request.auth.uid == userId;
+    }
+
+    // Documents de la collection racine portant un champ userId.
+    function documentAMoi() {
+      return connecte() && resource.data.userId == request.auth.uid;
+    }
+
+    function creationAMoi() {
+      return connecte() && request.resource.data.userId == request.auth.uid;
     }
 
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if estProprietaire(userId);
 
+      // Conservé pour les données historiques et couvert par les tests d'intégration.
       match /tasks/{taskId} {
-        allow read, write: if isOwner(userId);
+        allow read, write: if estProprietaire(userId);
       }
 
       match /occurrences/{occurrenceId} {
-        allow read, write: if isOwner(userId);
+        allow read, write: if estProprietaire(userId);
       }
+    }
+
+    // Collections utilisées par l'application (voir src/services/*).
+    match /taches/{tacheId} {
+      allow read: if documentAMoi();
+      allow create: if creationAMoi();
+      allow update: if documentAMoi() && creationAMoi();
+      allow delete: if documentAMoi();
+    }
+
+    match /occurrences/{occurrenceId} {
+      allow read: if documentAMoi();
+      allow create: if creationAMoi();
+      allow update: if documentAMoi() && creationAMoi();
+      allow delete: if documentAMoi();
+    }
+
+    match /categories/{categorieId} {
+      allow read: if documentAMoi();
+      allow create: if creationAMoi();
+      allow update: if documentAMoi() && creationAMoi();
+      allow delete: if documentAMoi();
+    }
+
+    match /stats_jour/{statsId} {
+      allow read: if documentAMoi();
+      allow create: if creationAMoi();
+      allow update: if documentAMoi() && creationAMoi();
+      allow delete: if documentAMoi();
+    }
+
+    // Référentiel commun, écrit uniquement depuis la console ou les scripts seed
+    // (Admin SDK, qui contourne les règles).
+    match /periodes/{periodeId} {
+      allow read: if connecte();
+      allow write: if false;
     }
   }
 }

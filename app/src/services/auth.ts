@@ -1,4 +1,5 @@
 import { shallowReadonly, shallowRef } from 'vue';
+import type { User } from 'firebase/auth';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -6,19 +7,32 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { CATEGORIES_PAR_DEFAUT } from '@/constants/constants_categories';
 import type { UserProfile } from '@/types/todo';
 
 const session = shallowRef(auth.currentUser);
 export const currentUser = shallowReadonly(session);
 
- interface Registration extends UserProfile {
+interface Registration extends UserProfile {
   password: string;
 }
 
+type ProfilInitial = Omit<UserProfile, 'createdAt'>;
+
+// Le profil change très peu : on le garde en mémoire pour éviter une lecture
+// Firestore à chaque entrée dans une vue.
+const cache = shallowRef<{ uid: string; profile: UserProfile } | null>(null);
+let enCours: { uid: string; promesse: Promise<UserProfile> } | null = null;
+
 onAuthStateChanged(auth, (user) => {
   session.value = user;
+  // Changement de compte ou déconnexion : le profil en cache n'est plus valable.
+  if (!user || cache.value?.uid !== user.uid) {
+    cache.value = null;
+    enCours = null;
+  }
 });
 
 // Keep names available for a retry if profile creation fails after account creation.
@@ -27,6 +41,8 @@ let pendingProfile: { uid: string; profile: UserProfile } | null = null;
 export async function register({ password, ...profile }: Registration) {
   const { user } = await createUserWithEmailAndPassword(auth, profile.email, password);
   pendingProfile = { uid: user.uid, profile };
+  cache.value = null;
+  enCours = null;
   return user;
 }
 
@@ -37,36 +53,82 @@ export async function login(email: string, password: string) {
 export async function logout() {
   await signOut(auth);
   pendingProfile = null;
+  cache.value = null;
+  enCours = null;
 }
 
-export async function loadUserProfile(): Promise<UserProfile> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Une connexion est nécessaire.');
+async function chargerProfil(user: User, uid: string): Promise<UserProfile> {
+  const profileRef = doc(db, 'users', uid);
+  const draft = pendingProfile?.uid === uid ? pendingProfile.profile : null;
 
-  const draft = pendingProfile?.uid === user.uid ? pendingProfile.profile : null;
+  // Lecture simple : une transaction coûte plusieurs allers-retours réseau.
+  const snapshot = await getDoc(profileRef);
+  if (snapshot.exists()) {
+    if (draft) {
+      await updateProfile(user, { displayName: `${draft.prenom} ${draft.nom}`.trim() });
+      pendingProfile = null;
+    }
+    return snapshot.data() as UserProfile;
+  }
+
+  // Première connexion seulement : la transaction évite deux créations concurrentes.
   if (draft) {
     await updateProfile(user, { displayName: `${draft.prenom} ${draft.nom}`.trim() });
   }
 
-  const profileRef = doc(db, 'users', user.uid);
-  const initialProfile = draft
-    ? draft
-    : {
-        nom: '',
-        prenom: user.displayName || '',
-        email: user.email || '',
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      };
+  const initial: ProfilInitial = draft ?? {
+    nom: '',
+    prenom: user.displayName || '',
+    email: user.email || '',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
 
   const profile = await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(profileRef);
-    if (snapshot.exists()) return snapshot.data() as UserProfile;
-    const newProfile = { ...initialProfile, createdAt: serverTimestamp() };
-    transaction.set(profileRef, newProfile);
-    return newProfile as UserProfile;
+    const fresh = await transaction.get(profileRef);
+    if (fresh.exists()) return fresh.data() as UserProfile;
+    const nouveau = { ...initial, createdAt: serverTimestamp() } as UserProfile;
+    transaction.set(profileRef, nouveau);
+
+    // Catégories par défaut avec userId : elles sont ainsi visibles par le filtre
+    // de getCategories(uid) et autorisées par les règles Firestore.
+    for (const c of CATEGORIES_PAR_DEFAUT) {
+      transaction.set(doc(db, 'categories', `${uid}_${c.slug}`), {
+        userId: uid,
+        libelle: c.libelle,
+        ordre: c.ordre,
+      });
+    }
+    return nouveau;
   });
-  if (pendingProfile?.uid === user.uid) pendingProfile = null;
+
+  if (pendingProfile?.uid === uid) pendingProfile = null;
   return profile;
+}
+
+/**
+ * Profil de l'utilisateur connecté, mis en cache pour la session.
+ * Les appels simultanés partagent la même lecture réseau.
+ */
+export function loadUserProfile(): Promise<UserProfile> {
+  const user = auth.currentUser;
+  if (!user) return Promise.reject(new Error('Une connexion est nécessaire.'));
+
+  const uid = user.uid;
+  const cached = cache.value;
+  if (cached?.uid === uid) return Promise.resolve(cached.profile);
+  if (enCours?.uid === uid) return enCours.promesse;
+
+  const promesse = chargerProfil(user, uid)
+    .then((profile) => {
+      if (auth.currentUser?.uid === uid) cache.value = { uid, profile };
+      return profile;
+    })
+    .finally(() => {
+      if (enCours?.promesse === promesse) enCours = null;
+    });
+
+  enCours = { uid, promesse };
+  return promesse;
 }
 
 export function authErrorMessage(error: unknown): string {
