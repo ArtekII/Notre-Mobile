@@ -2,9 +2,6 @@
   <ion-page>
     <ion-header>
   <ion-toolbar>
-    <ion-buttons slot="start">
-      <ion-back-button default-href="/" text="Retour" />
-    </ion-buttons>
     <ion-title>Mes tâches</ion-title>
   </ion-toolbar>
   <ion-toolbar>
@@ -17,7 +14,7 @@
   </ion-toolbar>
 </ion-header>
 
-    <ion-content class="ion-padding">
+    <ion-content class="ion-padding mobile-content">
       <ion-refresher slot="fixed" @ionRefresh="rafraichir">
         <ion-refresher-content />
       </ion-refresher>
@@ -26,14 +23,16 @@
 
       <div v-if="error" role="alert">
       <p>{{ error }}</p>
-      <ion-button fill="outline" :disabled="loading" @click="charger">Réessayer</ion-button>
+      <ion-button fill="outline" :disabled="loading" @click="charger(true)">Réessayer</ion-button>
     </div>
-    <p v-else-if="!loading && !tachesTriees.length">Vous n'avez encore aucune tâche.</p>
+
     <p v-if="actionError" role="alert">{{ actionError }}</p>
 
-      <p v-else-if="!loading && !tachesTriees.length">
-        Vous n'avez encore aucune tâche.
-      </p>
+      <div v-if="!loading && !error && !tachesTriees.length" class="empty-state">
+        <h1>{{ taches.length ? 'Aucune tâche pour cette période' : 'Votre première tâche ?' }}</h1>
+        <p>Créez un objectif pour suivre votre progression.</p>
+        <ion-button router-link="/taches">Créer une tâche</ion-button>
+      </div>
 
       <p v-if="tachesTriees.length">
         Touchez une tâche pour renseigner ce que vous avez fait.
@@ -54,7 +53,7 @@
             slot="start"
             :checked="estComplete(t)"
             :aria-label="t.libelle"
-            style="pointer-events: none"
+            class="task-checkbox"
           />
 
           <ion-label class="ion-text-wrap">
@@ -81,16 +80,16 @@
         </ion-item>
       </ion-list>
     </ion-content>
+    <MobileNavigation active="list" />
   </ion-page>
 </template>
 
 <script setup lang="ts">
+import MobileNavigation from '@/components/MobileNavigation.vue';
 import { computed, ref } from 'vue';
 import {
-  IonBackButton,
   IonBadge,
   IonButton,
-  IonButtons,
   IonCheckbox,
   IonContent,
   IonHeader,

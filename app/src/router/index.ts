@@ -5,7 +5,7 @@ import { auth } from '@/services/firebase';
 import { currentUser } from '@/services/auth';
 
 const routes = [
-  { path: '/', redirect: '/taches' },
+  { path: '/', redirect: '/mes-taches' },
   {
     path: '/connexion',
     component: () => import('@/views/AuthPage.vue'),
@@ -31,13 +31,14 @@ const routes = [
   {
     path: '/tache-detail',
     component: () => import('@/views/TacheDetailPage.vue'),
+    meta: { requiresAuth: true },
   },
   {
   path: '/tableau-de-bord',
   component: () => import('@/views/TableauDeBordPage.vue'),
-  // meta: { requiresAuth: true },
+  meta: { requiresAuth: true },
 },
-  { path: '/:pathMatch(.*)*', redirect: '/taches' },
+  { path: '/:pathMatch(.*)*', redirect: '/mes-taches' },
 ];
 
 const router = createRouter({
@@ -49,7 +50,7 @@ router.beforeEach(async (to) => {
   // Wait for the persisted session before deciding where to send the user.
   await auth.authStateReady();
   if (to.meta.requiresAuth && !auth.currentUser) return '/connexion';
-  if (to.meta.guestOnly && auth.currentUser) return '/taches';
+  if (to.meta.guestOnly && auth.currentUser) return '/mes-taches';
 });
 
 watch(currentUser, async (user) => {

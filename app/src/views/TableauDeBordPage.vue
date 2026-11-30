@@ -2,9 +2,6 @@
   <ion-page>
     <ion-header>
       <ion-toolbar>
-        <ion-buttons slot="start">
-          <ion-back-button default-href="/" text="Retour" />
-        </ion-buttons>
         <ion-title>Tableau de bord</ion-title>
       </ion-toolbar>
 
@@ -25,7 +22,7 @@
       </ion-toolbar>
     </ion-header>
 
-    <ion-content class="ion-padding">
+    <ion-content class="ion-padding mobile-content">
       <ion-refresher slot="fixed" @ionRefresh="rafraichir">
         <ion-refresher-content />
       </ion-refresher>
@@ -119,17 +116,17 @@
         </ion-list>
       </template>
     </ion-content>
+    <MobileNavigation active="dashboard" />
   </ion-page>
 </template>
 
 <script setup lang="ts">
+import MobileNavigation from '@/components/MobileNavigation.vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  IonBackButton,
   IonBadge,
   IonButton,
-  IonButtons,
   IonContent,
   IonDatetime,
   IonHeader,
@@ -148,7 +145,7 @@ import {
 } from '@ionic/vue';
 import { useTodo } from '@/composables/useTodo';
 import { currentUser, loadUserProfile } from '@/services/auth';
-import { FENETRE } from '@/services/manques.service';
+import { FENETRE, type PeriodeManquee } from '@/services/manques.service';
 import { getAccompliesLe, type Accomplie } from '@/services/accomplies.service';
 import { detailCourant } from '@/services/detail.store';
 import type { PeriodeId } from '@/types/todo';

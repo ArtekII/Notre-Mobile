@@ -3,14 +3,15 @@
     <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button default-href="/" text="Retour" />
+          <ion-back-button default-href="/tableau-de-bord" text="Retour" />
         </ion-buttons>
         <ion-title>Détails de la tâche</ion-title>
       </ion-toolbar>
     </ion-header>
 
-    <ion-content class="ion-padding">
+    <ion-content class="ion-padding mobile-content">
       <p v-if="!d">Aucune tâche sélectionnée. Revenez au tableau de bord.</p>
+      <ion-button v-if="!d" router-link="/tableau-de-bord">Ouvrir le bilan</ion-button>
 
       <template v-else>
         <h1>{{ d.libelle }}</h1>
@@ -63,13 +64,16 @@
         </ion-list>
       </template>
     </ion-content>
+    <MobileNavigation active="dashboard" />
   </ion-page>
 </template>
 
 <script setup lang="ts">
+import MobileNavigation from '@/components/MobileNavigation.vue';
 import {
   IonBackButton,
   IonBadge,
+  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
