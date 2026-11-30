@@ -27,6 +27,11 @@ const routes = [
     component:() => import ('@/views/ListeTachesPage.vue'),
     meta: { requiresAuth:true},
   },
+  {
+  path: '/tableau-de-bord',
+  component: () => import('@/views/TableauDeBordPage.vue'),
+  // meta: { requiresAuth: true },
+},
   { path: '/:pathMatch(.*)*', redirect: '/taches' },
 ];
 

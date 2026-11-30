@@ -25,6 +25,9 @@
       <ion-button expand="block" fill="outline" router-link="/mes-taches">
         Voir mes tâches
       </ion-button>
+      <ion-button expand="block" fill="outline" router-link="/tableau-de-bord">
+        Tableau de bord
+      </ion-button>
 
       <!-- ===== Création ===== -->
       <h2>Créer une tâche</h2>
@@ -118,8 +121,20 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  IonButton,IonButtons,IonContent,IonHeader,IonInput,IonItem,IonList,IonPage,IonSelect,IonSelectOption,IonTextarea,IonTitle,
-  IonToolbar,onIonViewWillEnter,
+  IonButton,
+  IonButtons,
+  IonContent,
+  IonHeader,
+  IonInput,
+  IonItem,
+  IonList,
+  IonPage,
+  IonSelect,
+  IonSelectOption,
+  IonTextarea,
+  IonTitle,
+  IonToolbar,
+  onIonViewWillEnter,
 } from '@ionic/vue';
 import { authErrorMessage, currentUser, loadUserProfile, logout } from '@/services/auth';
 import { creerTache, type TacheForm } from '@/services/tache';
@@ -228,7 +243,8 @@ async function disconnect() {
 
 async function soumettre() {
   if (creating.value) return;
-  formError.value = ''; successMessage.value = '';
+  formError.value = '';
+  successMessage.value = '';
 
   const uid = currentUser.value?.uid;
   if (!uid) {
