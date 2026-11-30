@@ -5,14 +5,13 @@ import {
   getDocs,
   query,
   where,
-  orderBy,
   limit,
   writeBatch,
   addDoc,
   deleteDoc,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { Categorie } from '@/types/categorie';
+import type { Categorie } from '@/types/todo';
 import { CATEGORIES_PAR_DEFAUT } from '@/constants/constants_categories';
 
 // ---------- Catégories par défaut ----------
@@ -22,7 +21,7 @@ export { CATEGORIES_PAR_DEFAUT };
 /**
  * Crée les catégories par défaut d'un utilisateur.
  * IDs fixes (`{uid}_{slug}`) => pas de doublons si l'appel est répété.
- * À appeler dans le même batch que la création du profil (voir inscription).
+ * Utilisé lorsque le compte ne possède encore aucune catégorie.
  */
 export function ajouterCategoriesParDefaut(batch: ReturnType<typeof writeBatch>, uid: string) {
   for (const c of CATEGORIES_PAR_DEFAUT) {
@@ -35,28 +34,17 @@ export function ajouterCategoriesParDefaut(batch: ReturnType<typeof writeBatch>,
 }
 
 // ---------- Lecture ----------
-export async function getCategories(userId: string): Promise<Categorie[]> {
-  const snap = await getDocs(
-    query(collection(db, 'categories'), where('userId', '==', userId))
-  );
-
+export async function getCategories(uid: string): Promise<Categorie[]> {
+  const categoriesQuery = query(collection(db, 'categories'), where('userId', '==', uid));
+  let snap = await getDocs(categoriesQuery);
+  // Les anciens comptes n'ont pas forcément de catégories personnelles.
+  // Initialiser avant de retourner la liste évite une course avec le profil.
   if (snap.empty) {
-    // Comptes créés avant l'ajout des catégories au profil : on les initialise.
-    const parDefaut: Categorie[] = CATEGORIES_PAR_DEFAUT.map((c) => ({
-      id: `${userId}_${c.slug}`,
-      libelle: c.libelle,
-      ordre: c.ordre,
-    }));
-    try {
-      const batch = writeBatch(db);
-      ajouterCategoriesParDefaut(batch, userId);
-      await batch.commit();
-    } catch (e) {
-      console.warn('[categories] initialisation ignorée :', e);
-    }
-    return parDefaut;
+    const batch = writeBatch(db);
+    ajouterCategoriesParDefaut(batch, uid);
+    await batch.commit();
+    snap = await getDocs(categoriesQuery);
   }
-
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<Categorie, 'id'>) }))
     .sort((a, b) => (a.ordre ?? 999) - (b.ordre ?? 999) || a.libelle.localeCompare(b.libelle));

@@ -12,6 +12,7 @@
     </ion-header>
 
     <ion-content class="ion-padding mobile-content">
+      <div class="mobile-container">
       <h1>Créer une tâche</h1>
       <p v-if="profile">{{ profile.prenom }} {{ profile.nom }}</p>
       <p>{{ currentUser?.email }}</p>
@@ -35,7 +36,9 @@
         <ion-list>
           <ion-item>
             <ion-input
-              label="Libellé"
+              label="Nom de la tâche"
+              placeholder="Ex. Marcher 30 minutes"
+              enterkeyhint="next"
               label-placement="stacked"
               v-model="formulaire.libelle"
               required
@@ -109,6 +112,7 @@
           {{ creating ? 'Création…' : 'Créer la tâche' }}
         </ion-button>
       </form>
+      </div>
     </ion-content>
     <MobileNavigation active="create" />
   </ion-page>
@@ -282,3 +286,5 @@ async function soumettre() {
   }
 }
 </script>
+
+<style scoped src="../theme/taches-page.css"></style>

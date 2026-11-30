@@ -19,6 +19,7 @@
         <ion-refresher-content />
       </ion-refresher>
 
+      <div class="mobile-container">
       <p v-if="loading && !taches.length" role="status">Chargement des tâches…</p>
 
       <div v-if="error" role="alert">
@@ -79,6 +80,7 @@
           </ion-badge>
         </ion-item>
       </ion-list>
+      </div>
     </ion-content>
     <MobileNavigation active="list" />
   </ion-page>
@@ -220,3 +222,4 @@ async function enregistrer(t: Tache, valeur: number) {
   }
 }
 </script>
+<style scoped src="../theme/liste-taches-page.css"></style>

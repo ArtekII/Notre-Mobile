@@ -1,5 +1,4 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
     function connecte() {
@@ -30,6 +29,18 @@ service cloud.firestore {
       match /occurrences/{occurrenceId} {
         allow read, write: if estProprietaire(userId);
       }
+    }
+
+    // Autoriser une lecture absente uniquement dans l'espace de l'utilisateur.
+    match /stats_jour/{id} {
+      allow get: if connecte() && resource == null
+        && id.size() == request.auth.uid.size() + 11
+        && id == request.auth.uid + '_' + id.split('_')[id.split('_').size() - 1]
+        && id.matches('.*_[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+    match /occurrences/{id} {
+      allow get: if connecte() && resource == null
+        && get(/databases/$(database)/documents/taches/$(id.split('_')[0])).data.userId == request.auth.uid;
     }
 
     // Collections utilisées par l'application (voir src/services/*).
