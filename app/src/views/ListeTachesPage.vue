@@ -16,12 +16,17 @@
     </ion-segment>
   </ion-toolbar>
 </ion-header>
+      <ion-toolbar>
+        <ion-title>Mes tâches</ion-title>
+      </ion-toolbar>
+    </ion-header>
 
     <ion-content class="ion-padding">
       <ion-refresher slot="fixed" @ionRefresh="rafraichir">
         <ion-refresher-content />
       </ion-refresher>
 
+      <div class="mobile-container">
       <p v-if="loading && !taches.length" role="status">Chargement des tâches…</p>
 
       <div v-if="error" role="alert">
@@ -32,9 +37,11 @@
     <p v-if="progressError" role="alert">{{ progressError }}</p>
     <p v-if="actionError" role="alert">{{ actionError }}</p>
 
-      <p v-else-if="!loading && !tachesTriees.length">
-        Vous n'avez encore aucune tâche.
-      </p>
+      <div v-if="!loading && !error && !tachesTriees.length" class="empty-state">
+        <h1>Votre première tâche ?</h1>
+        <p>Ajoutez un objectif pour commencer à suivre votre progression.</p>
+        <ion-button router-link="/taches">Créer une tâche</ion-button>
+      </div>
 
       <p v-if="tachesTriees.length">
         Touchez une tâche pour renseigner ce que vous avez fait.
@@ -81,17 +88,18 @@
           </ion-badge>
         </ion-item>
       </ion-list>
+      </div>
     </ion-content>
+    <MobileNavigation active="list" />
   </ion-page>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import MobileNavigation from '@/components/MobileNavigation.vue';
 import {
-  IonBackButton,
   IonBadge,
   IonButton,
-  IonButtons,
   IonCheckbox,
   IonContent,
   IonHeader,
@@ -250,3 +258,4 @@ async function enregistrer(t: Tache, valeur: number) {
   }
 }
 </script>
+<style scoped src="../theme/liste-taches-page.css"></style>

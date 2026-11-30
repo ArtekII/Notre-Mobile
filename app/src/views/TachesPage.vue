@@ -2,7 +2,7 @@
   <ion-page>
     <ion-header>
       <ion-toolbar>
-        <ion-title>Mes tâches</ion-title>
+        <ion-title>Nouvelle tâche</ion-title>
         <ion-buttons slot="end">
           <ion-button :disabled="signingOut" @click="disconnect">
             {{ signingOut ? 'Déconnexion…' : 'Se déconnecter' }}
@@ -12,9 +12,9 @@
     </ion-header>
 
     <ion-content class="ion-padding">
-      <h1>Bienvenue dans TODO</h1>
-      <p v-if="profile">{{ profile.prenom }} {{ profile.nom }}</p>
-      <p>{{ currentUser?.email }}</p>
+      <div class="mobile-container">
+      <h1>Créer une tâche</h1>
+      <p class="intro">Un objectif simple, à votre rythme.</p>
       <p v-if="loadingProfile" role="status">Chargement du profil…</p>
       <div v-if="profileError" role="alert">
         <p>{{ profileError }}</p>
@@ -41,7 +41,9 @@
         <ion-list>
           <ion-item>
             <ion-input
-              label="Libellé"
+              label="Nom de la tâche"
+              placeholder="Ex. Marcher 30 minutes"
+              enterkeyhint="next"
               label-placement="stacked"
               v-model="formulaire.libelle"
               required
@@ -50,7 +52,8 @@
 
           <ion-item>
             <ion-textarea
-              label="Description"
+              label="Description (facultatif)"
+              :auto-grow="true"
               label-placement="stacked"
               v-model="description"
             />
@@ -61,6 +64,7 @@
               label="Valeur"
               label-placement="stacked"
               type="number"
+              inputmode="decimal"
               min="0"
               v-model.number="formulaire.valeur"
               required
@@ -71,7 +75,7 @@
             <ion-select
               label="Période"
               label-placement="stacked"
-              interface="popover"
+              interface="action-sheet"
               v-model="formulaire.periodeId"
             >
               <ion-select-option v-for="p in periodes" :key="p.id" :value="p.id">
@@ -84,7 +88,7 @@
             <ion-select
               label="Catégorie"
               label-placement="stacked"
-              interface="popover"
+              interface="action-sheet"
               placeholder="Aucune"
               v-model="formulaire.categorieId"
             >
@@ -113,12 +117,15 @@
           {{ creating ? 'Création…' : 'Créer la tâche' }}
         </ion-button>
       </form>
+      </div>
     </ion-content>
+    <MobileNavigation active="create" />
   </ion-page>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import MobileNavigation from '@/components/MobileNavigation.vue';
 import { useRouter } from 'vue-router';
 import {
   IonButton,
@@ -189,7 +196,7 @@ async function chargerDonnees() {
   if (!uid) return;
   listeError.value = '';
   // Chaque chargement est indépendant : l'échec de l'un n'empêche pas l'autre.
-  const [p, c] = await Promise.allSettled([getPeriodes(), getCategories()]);
+  const [p, c] = await Promise.allSettled([getPeriodes(), getCategories(currentUser.value!.uid)]);
   if (currentUser.value?.uid !== uid) return;
 
   const erreurs: string[] = [];
@@ -286,7 +293,7 @@ async function soumettre() {
     await creerTache(uid, timezone, payload);
     formulaire.value = formulaireVide();
     description.value = '';
-    successMessage.value = 'Tâche créée. Retrouvez-la dans « Voir mes tâches ».';
+    successMessage.value = 'Tâche créée. Retrouvez-la dans « Mes tâches ».';
   } catch (e) {
     console.error('[creerTache]', e);
     formError.value = 'La tâche n’a pas pu être créée. Réessayez.';
@@ -295,3 +302,4 @@ async function soumettre() {
   }
 }
 </script>
+<style scoped src="../theme/taches-page.css"></style>

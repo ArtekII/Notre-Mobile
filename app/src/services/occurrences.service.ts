@@ -38,6 +38,35 @@ export async function getProgressions(
   timezone: string,
   taches: Tache[]
 ): Promise<Record<string, Occurrence>> {
+  // Materialize every daily task before counting progress, including untouched tasks.
+  const quotidiennes = taches.filter(t => t.periodeId === 'journaliere');
+  if (quotidiennes.length) {
+    const jour = jourDansFuseau(timezone);
+    const userId = quotidiennes[0].userId;
+    const statsRef = doc(db, 'stats_jour', `${userId}_${jour}`);
+    await runTransaction(db, async tx => {
+      const stats = await tx.get(statsRef);
+      const refs = quotidiennes.map(t => doc(db, 'occurrences', `${t.id}_${jour}`));
+      const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+      const s: NouvelleStatsJour = (stats.data() as NouvelleStatsJour | undefined) ?? {
+        userId, jour, total: 0, terminees: 0, taux: 0, valeurTotale: 0, valeurTerminee: 0,
+      };
+      snapshots.forEach((snap, i) => {
+        if (snap.exists()) return;
+        const t = quotidiennes[i];
+        tx.set(refs[i], {
+          userId, tacheId: t.id, libelle: t.libelle, periodeId: t.periodeId,
+          categorieId: t.categorieId, valeur: t.valeur, valeurRealisee: 0,
+          datePeriode: jour, dateDebut: null, dateCompletion: null,
+          dureeMinutes: null, complete: false,
+        });
+        s.total += 1;
+        s.valeurTotale += t.valeur;
+      });
+      s.taux = s.total ? Math.round(100 * s.terminees / s.total) : 0;
+      tx.set(statsRef, s);
+    });
+  }
   const entrees = await Promise.all(
     taches.map(async (t) => {
       const { occId } = periodeCourante(t, timezone);
