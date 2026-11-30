@@ -1,13 +1,21 @@
 <template>
   <ion-page>
     <ion-header>
-      <ion-toolbar>
-        <ion-buttons slot="start">
-          <ion-back-button default-href="/" text="Retour" />
-        </ion-buttons>
-        <ion-title>Mes tâches</ion-title>
-      </ion-toolbar>
-    </ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button default-href="/" text="Retour" />
+    </ion-buttons>
+    <ion-title>Mes tâches</ion-title>
+  </ion-toolbar>
+  <ion-toolbar>
+    <ion-segment v-model="periodeChoisie" scrollable>
+      <ion-segment-button value="toutes"><ion-label>Tout</ion-label></ion-segment-button>
+      <ion-segment-button v-for="p in periodes" :key="p.id" :value="String(p.id)">
+        <ion-label>{{ p.libelle }}</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+  </ion-toolbar>
+</ion-header>
 
     <ion-content class="ion-padding">
       <ion-refresher slot="fixed" @ionRefresh="rafraichir">
@@ -17,11 +25,12 @@
       <p v-if="loading && !taches.length" role="status">Chargement des tâches…</p>
 
       <div v-if="error" role="alert">
-        <p>{{ error }}</p>
-        <ion-button fill="outline" :disabled="loading" @click="charger">Réessayer</ion-button>
-      </div>
-      <p v-if="progressError" role="alert">{{ progressError }}</p>
-      <p v-if="actionError" role="alert">{{ actionError }}</p>
+      <p>{{ error }}</p>
+      <ion-button fill="outline" :disabled="loading" @click="charger">Réessayer</ion-button>
+    </div>
+    <p v-else-if="!loading && !tachesTriees.length">Vous n'avez encore aucune tâche.</p>
+    <p v-if="progressError" role="alert">{{ progressError }}</p>
+    <p v-if="actionError" role="alert">{{ actionError }}</p>
 
       <p v-else-if="!loading && !tachesTriees.length">
         Vous n'avez encore aucune tâche.
@@ -95,6 +104,8 @@ import {
   IonRefresherContent,
   IonTitle,
   IonToolbar,
+  IonSegment,
+  IonSegmentButton,
   alertController,
   onIonViewWillEnter,
 } from '@ionic/vue';
@@ -102,7 +113,7 @@ import { currentUser, loadUserProfile } from '@/services/auth';
 import { getTachesActives } from '@/services/tache';
 import { getPeriodes } from '@/services/periodes.service';
 import { enregistrerProgression, getProgressions } from '@/services/occurrences.service';
-import type { Occurrence, Periode, PeriodeId, Tache } from '@/types/todo';
+import { Categorie, type Occurrence, type Periode, type PeriodeId, type Tache } from '@/types/todo';
 
 const taches = ref<Tache[]>([]);
 const periodes = ref<Periode[]>([]);
@@ -113,11 +124,12 @@ const error = ref('');
 const progressError = ref('');
 const actionError = ref('');
 const enCours = ref<string[]>([]); // ids des tâches en cours d'enregistrement
+const periodeChoisie = ref<string>('toutes');
 
 const tachesTriees = computed(() =>
-  [...taches.value].sort(
-    (a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
-  )
+  taches.value
+    .filter((t) => periodeChoisie.value === 'toutes' || t.periodeId === periodeChoisie.value)
+    .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
 );
 
 function libellePeriode(id: PeriodeId): string {
@@ -144,6 +156,7 @@ onIonViewWillEnter(() => {
 async function charger() {
   const uid = currentUser.value?.uid;
   if (!uid) return;
+
   loading.value = true;
   error.value = '';
   progressError.value = '';
