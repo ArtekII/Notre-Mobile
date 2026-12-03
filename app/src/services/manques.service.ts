@@ -111,42 +111,24 @@ export async function getPeriodesManquees(
     }
   }
 
+  // On ne lit que les dates de début des périodes analysées (au plus ~30 dates :
+  // 14 jours, 8 lundis, 6 premiers du mois, 2 premiers janvier, et les échéances
+  // dépassées), et non tout l'historique depuis la plus ancienne. Lots de 10
+  // dates (`in`) lancés en parallèle. Index utilisé : userId + datePeriode.
   const occurrences = new Map<string, NouvelleOccurrence>();
-
-  // Tâches récurrentes : une seule requête (nécessite un index composite userId + datePeriode)
-  const recurrentes = prevus.filter((p) => p.tache.periodeId !== 'ponctuelle');
-  if (recurrentes.length) {
-    const depuis = recurrentes.reduce(
-      (min, p) => (p.datePeriode < min ? p.datePeriode : min),
-      recurrentes[0].datePeriode
-    );
-    const snap = await getDocs(
-      query(
-        collection(db, 'occurrences'),
-        where('userId', '==', userId),
-        where('datePeriode', '>=', depuis)
+  const dates = [...new Set(prevus.map((p) => p.datePeriode))];
+  const snaps = await Promise.all(
+    lotsDe(dates).map((lot) =>
+      getDocs(
+        query(
+          collection(db, 'occurrences'),
+          where('userId', '==', userId),
+          where('datePeriode', 'in', lot)
+        )
       )
-    );
-    snap.forEach((d) => occurrences.set(d.id, d.data() as NouvelleOccurrence));
-  }
-
-  // Tâches ponctuelles : leur échéance peut être ancienne, on les regroupe dans
-  // un `in` plutôt que de faire un getDoc par tâche.
-  const datesPonctuelles = [
-    ...new Set(
-      prevus
-        .filter((p) => p.tache.periodeId === 'ponctuelle')
-        .map((p) => p.datePeriode)
-    ),
-  ];
-  for (const lot of lotsDe(datesPonctuelles)) {
-    const snap = await getDocs(
-      query(
-        collection(db, 'occurrences'),
-        where('userId', '==', userId),
-        where('datePeriode', 'in', lot)
-      )
-    );
+    )
+  );
+  for (const snap of snaps) {
     snap.forEach((d) => occurrences.set(d.id, d.data() as NouvelleOccurrence));
   }
 
@@ -167,4 +149,4 @@ export async function getPeriodesManquees(
 
   // Les plus récentes d'abord
   return manquees.sort((a, b) => b.dateFin.localeCompare(a.dateFin));
-}
+}

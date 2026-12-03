@@ -2,8 +2,12 @@ import { getApp, getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
-  enableMultiTabIndexedDbPersistence,
   getFirestore,
+  initializeFirestore,
+  memoryLocalCache,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -31,25 +35,33 @@ if (missingSettings.length) {
 
 export const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(firebaseApp);
-export const db = getFirestore(firebaseApp);
+/**
+ * Cache local Firestore (IndexedDB) : les données déjà lues restent disponibles
+ * au lancement suivant et hors ligne. useTodo les affiche immédiatement, puis
+ * les met à jour depuis le serveur.
+ * `typeof indexedDB` protège les tests SSR, qui n'ont pas de navigateur.
+ */
+const persistanceDisponible = typeof indexedDB !== 'undefined';
+
+function creerFirestore(): Firestore {
+  try {
+    return initializeFirestore(firebaseApp, {
+      localCache: persistanceDisponible
+        ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        : memoryLocalCache(),
+    });
+  } catch {
+    // Déjà initialisé (rechargement à chaud de Vite) : on réutilise l'instance.
+    return getFirestore(firebaseApp);
+  }
+}
+
+export const db = creerFirestore();
 
 if (import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true') {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
 
-/**
- * Cache local Firestore : les données déjà lues sont disponibles immédiatement
- * (et hors ligne) au lieu d'attendre le premier aller-retour réseau.
- * À activer avant la première requête, donc ici au chargement du module.
- * `typeof indexedDB` protège les tests SSR, qui n'ont pas de navigateur.
- */
-export const persistanceActivee: Promise<boolean> =
-  typeof indexedDB !== 'undefined'
-    ? enableMultiTabIndexedDbPersistence(db)
-        .then(() => true)
-        .catch((error) => {
-          console.warn('[firebase] persistance locale indisponible :', error);
-          return false;
-        })
-    : Promise.resolve(false);
+/** Conservé pour compatibilité : indique si le cache persistant est utilisé. */
+export const persistanceActivee: Promise<boolean> = Promise.resolve(persistanceDisponible);

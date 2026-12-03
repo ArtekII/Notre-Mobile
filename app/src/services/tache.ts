@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromCache,
   getDoc,
   query,
   where,
@@ -69,10 +70,10 @@ export function premierJourPeriode(
 }
 
 // ---------- Lecture ----------
-export async function getTachesActives(userId: string): Promise<Tache[]> {
-  const snap = await getDocs(
-    query(collection(db, 'taches'), where('userId', '==', userId), where('actif', '==', true))
-  );
+/** `depuisCache` : lecture du cache local uniquement (affichage immédiat au lancement). */
+export async function getTachesActives(userId: string, depuisCache = false): Promise<Tache[]> {
+  const q = query(collection(db, 'taches'), where('userId', '==', userId), where('actif', '==', true));
+  const snap = await (depuisCache ? getDocsFromCache(q) : getDocs(q));
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as NouvelleTache & { createdAt: Timestamp }) }));
 }
 

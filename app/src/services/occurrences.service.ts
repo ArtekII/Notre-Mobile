@@ -1,5 +1,5 @@
 // src/services/occurrences.service.ts
-import { collection, doc, getDocs, query, runTransaction, Timestamp, where } from 'firebase/firestore';
+import { collection, doc, getDocs, getDocsFromCache, query, runTransaction, Timestamp, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { jourDansFuseau, premierJourPeriode } from './tache';
 import { debutOccurrence, dureeDepuis, estTerminee, majStreak, type StreakMaj } from './suivi';
@@ -42,7 +42,8 @@ export function lotsDe<T>(valeurs: T[], taille = 10): T[][] {
 export async function getProgressions(
   userId: string,
   timezone: string,
-  taches: Tache[]
+  taches: Tache[],
+  depuisCache = false // cache local uniquement : lecture seule, aucune création
 ): Promise<Record<string, Occurrence>> {
   if (!taches.length) return {};
 
@@ -56,15 +57,14 @@ export async function getProgressions(
 
   const progressions: Record<string, Occurrence> = {};
   const snaps = await Promise.all(
-    lotsDe([...dates]).map((lot) =>
-      getDocs(
-        query(
-          collection(db, 'occurrences'),
-          where('userId', '==', userId),
-          where('datePeriode', 'in', lot)
-        )
-      )
-    )
+    lotsDe([...dates]).map((lot) => {
+      const q = query(
+        collection(db, 'occurrences'),
+        where('userId', '==', userId),
+        where('datePeriode', 'in', lot)
+      );
+      return depuisCache ? getDocsFromCache(q) : getDocs(q);
+    })
   );
   for (const snap of snaps) {
     snap.forEach((d) => {
@@ -76,7 +76,7 @@ export async function getProgressions(
   // Tâches journalières sans occurrence aujourd'hui : on les matérialise pour
   // qu'elles comptent dans stats_jour, même si l'utilisateur n'y touche pas.
   const manquantes = taches.filter((t) => t.periodeId === 'journaliere' && !progressions[t.id]);
-  if (manquantes.length) {
+  if (manquantes.length && !depuisCache) {
     try {
       Object.assign(progressions, await creerOccurrencesDuJour(userId, timezone, manquantes));
     } catch (cause) {

@@ -7,7 +7,7 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocFromCache, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { CATEGORIES_PAR_DEFAUT } from '@/constants/constants_categories';
 import type { UserProfile } from '@/types/todo';
@@ -111,6 +111,22 @@ async function chargerProfil(user: User, uid: string): Promise<UserProfile> {
  * Profil de l'utilisateur connecté, mis en cache pour la session.
  * Les appels simultanés partagent la même lecture réseau.
  */
+/**
+ * Profil sans attendre le réseau : mémoire de la session, sinon cache local
+ * Firestore. null si aucun des deux ne l'a encore (premier lancement).
+ */
+export async function lireProfilEnCache(): Promise<UserProfile | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  if (cache.value?.uid === user.uid) return cache.value.profile;
+  try {
+    const snap = await getDocFromCache(doc(db, 'users', user.uid));
+    return snap.exists() ? (snap.data() as UserProfile) : null;
+  } catch {
+    return null; // absent du cache
+  }
+}
+
 export function loadUserProfile(): Promise<UserProfile> {
   const user = auth.currentUser;
   if (!user) return Promise.reject(new Error('Une connexion est nécessaire.'));

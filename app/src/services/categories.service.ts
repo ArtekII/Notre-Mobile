@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromCache,
   query,
   where,
   limit,
@@ -34,12 +35,13 @@ export function ajouterCategoriesParDefaut(batch: ReturnType<typeof writeBatch>,
 }
 
 // ---------- Lecture ----------
-export async function getCategories(uid: string): Promise<Categorie[]> {
+/** `depuisCache` : lecture du cache local uniquement, sans créer les catégories par défaut. */
+export async function getCategories(uid: string, depuisCache = false): Promise<Categorie[]> {
   const categoriesQuery = query(collection(db, 'categories'), where('userId', '==', uid));
-  let snap = await getDocs(categoriesQuery);
+  let snap = await (depuisCache ? getDocsFromCache(categoriesQuery) : getDocs(categoriesQuery));
   // Les anciens comptes n'ont pas forcément de catégories personnelles.
   // Initialiser avant de retourner la liste évite une course avec le profil.
-  if (snap.empty) {
+  if (snap.empty && !depuisCache) {
     const batch = writeBatch(db);
     ajouterCategoriesParDefaut(batch, uid);
     await batch.commit();

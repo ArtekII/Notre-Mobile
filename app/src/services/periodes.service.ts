@@ -1,5 +1,5 @@
 // src/services/periodes.service.ts
-import { collection, getDocs, orderBy, query } from 'firebase/firestore';
+import { collection, getDocs, getDocsFromCache, orderBy, query } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Periode } from '@/types/todo';
 
@@ -16,12 +16,13 @@ export const PERIODES_PAR_DEFAUT: Periode[] = [
 ];
 
 /** periodes/{code} : l'ID du document est le code (PeriodeId) */
-export async function getPeriodes(): Promise<Periode[]> {
+export async function getPeriodes(depuisCache = false): Promise<Periode[]> {
   try {
-    const snap = await getDocs(query(collection(db, 'periodes'), orderBy('ordre')));
+    const q = query(collection(db, 'periodes'), orderBy('ordre'));
+    const snap = await (depuisCache ? getDocsFromCache(q) : getDocs(q));
     if (snap.empty) return PERIODES_PAR_DEFAUT;
     return snap.docs.map((d) => ({ id: d.id as Periode['id'], ...(d.data() as Omit<Periode, 'id'>) }));
   } catch {
     return PERIODES_PAR_DEFAUT;
   }
-}
+}
