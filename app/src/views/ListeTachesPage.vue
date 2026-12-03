@@ -22,7 +22,7 @@
       </ion-refresher>
 
       <div class="mobile-container">
-      <p v-if="loading && !taches.length" role="status">Chargement des tâches…</p>
+      <p v-if="!charge && !error" role="status">Chargement des tâches…</p>
 
       <div v-if="error" role="alert">
       <p>{{ error }}</p>
@@ -31,7 +31,7 @@
 
     <p v-if="actionError" role="alert">{{ actionError }}</p>
 
-      <div v-if="!loading && !error && !tachesTriees.length" class="empty-state">
+      <div v-if="charge && !loading && !error && !tachesTriees.length" class="empty-state">
         <h1>{{ taches.length ? 'Aucune tâche pour cette période' : 'Votre première tâche ?' }}</h1>
         <p>Créez un objectif pour suivre votre progression.</p>
         <ion-button router-link="/taches">Créer une tâche</ion-button>
@@ -136,6 +136,7 @@ const taches = todo.taches;
 const periodes = todo.periodes;
 const progressions = todo.progressions; // clé = id de la tâche
 const loading = todo.chargement;
+const charge = todo.charge; // true une fois les tâches chargées avec succès
 const error = todo.erreur;
 const timezone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const actionError = ref('');

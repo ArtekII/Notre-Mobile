@@ -1,0 +1,26 @@
+/* Menu de compte : avatar dans la barre d'outils et popover du profil. */
+.account-avatar-button { --padding-start: 6px; --padding-end: 6px; }
+.account-avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--app-accent-soft); color: var(--ion-color-primary);
+  font-size: .8125rem; font-weight: 750; letter-spacing: .02em;
+}
+.account-avatar ion-icon { font-size: 1.125rem; }
+.account-avatar-large { width: 48px; height: 48px; flex-shrink: 0; font-size: 1.0625rem; }
+
+.profile-popover { --width: min(320px, calc(100vw - 32px)); --background: var(--app-surface); }
+.profile-card { padding: 20px; color: var(--ion-text-color); }
+.profile-head { display: flex; align-items: center; gap: 14px; }
+.profile-identity { display: flex; flex-direction: column; min-width: 0; }
+.profile-identity strong { font-size: 1.0625rem; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.profile-identity span { font-size: var(--app-text-small); color: var(--app-muted); overflow-wrap: anywhere; }
+
+.profile-details { margin: 20px 0 16px; padding-top: 16px; border-top: 1px solid var(--app-border); display: grid; gap: 12px; }
+.profile-details div { display: flex; justify-content: space-between; gap: 12px; }
+.profile-details dt { font-size: var(--app-text-small); color: var(--app-muted); }
+.profile-details dd { margin: 0; font-size: var(--app-text-small); font-weight: 650; text-align: end; overflow-wrap: anywhere; }
+.profile-details dd::first-letter { text-transform: uppercase; }
+
+.profile-status { margin: 0 0 16px; color: var(--app-muted); line-height: 1.5; }
+.profile-logout { margin: 0; }

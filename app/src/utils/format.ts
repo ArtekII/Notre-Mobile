@@ -7,3 +7,9 @@ export function formatAriary(montant: string) {
 export function formatDate(iso: string | number | Date) {
   return new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 }
+
+/** Initiales du profil : prénom + nom, sinon la première lettre de l'e-mail. */
+export function initialesProfil(p: { prenom?: string; nom?: string; email?: string }): string {
+  const lettres = `${p.prenom?.trim()[0] ?? ''}${p.nom?.trim()[0] ?? ''}`;
+  return (lettres || p.email?.trim()[0] || '').toUpperCase();
+}
