@@ -32,7 +32,7 @@
     <p v-if="actionError" role="alert">{{ actionError }}</p>
 
       <div v-if="charge && !loading && !error && !tachesTriees.length" class="empty-state">
-        <h1>{{ taches.length ? 'Aucune tâche pour cette période' : 'Votre première tâche ?' }}</h1>
+        <h1>{{ !taches.length ? 'Votre première tâche ?' : periodeChoisie === 'toutes' ? 'Aucune tâche en cours' : 'Aucune tâche pour cette période' }}</h1>
         <p>Créez un objectif pour suivre votre progression.</p>
         <ion-button router-link="/taches">Créer une tâche</ion-button>
       </div>
@@ -73,8 +73,8 @@
               {{ libellePeriode(t.periodeId) }}
               <template v-if="t.categorieLibelle"> · {{ t.categorieLibelle }}</template>
               <template v-if="t.dateEcheance"> · échéance {{ t.dateEcheance }}</template>
-              <template v-if="t.periodeId === 'journaliere' && t.streakActuel > 0">
-                · série de {{ t.streakActuel }} jour{{ t.streakActuel > 1 ? 's' : '' }}
+              <template v-if="t.periodeId === 'journaliere' && streakAffiche(t, jour) > 0">
+                · série de {{ streakAffiche(t, jour) }} jour{{ streakAffiche(t, jour) > 1 ? 's' : '' }}
               </template>
             </p>
             <ion-progress-bar
@@ -127,7 +127,8 @@ import {
 } from '@ionic/vue';
 import { useTodo } from '@/composables/useTodo';
 import { currentUser, loadUserProfile } from '@/services/auth';
-import { desactiverTache } from '@/services/tache';
+import { desactiverTache, jourDansFuseau } from '@/services/tache';
+import { jourDeInstant, streakAffiche } from '@/services/suivi';
 import { enregistrerProgression } from '@/services/occurrences.service';
 import type { PeriodeId, Tache } from '@/types/todo';
 
@@ -139,12 +140,30 @@ const loading = todo.chargement;
 const charge = todo.charge; // true une fois les tâches chargées avec succès
 const error = todo.erreur;
 const timezone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
+const jour = ref(jourDansFuseau(timezone.value)); // aujourd'hui, mis à jour à chaque entrée dans la vue
 const actionError = ref('');
 const enCours = ref<string[]>([]); // ids des tâches en cours d'enregistrement
 const periodeChoisie = ref<string>('toutes');
 
+/**
+ * Tâches ponctuelles :
+ *  - terminée : visible jusqu'à la fin du jour de sa réalisation (on peut encore la décocher) ;
+ *  - échéance dépassée sans être terminée : n'apparaît plus que dans le Bilan.
+ */
+function visible(t: Tache): boolean {
+  if (t.periodeId !== 'ponctuelle') return true;
+  const occ = progressions.value[t.id];
+  if (occ?.complete) {
+    const fin = occ.dateCompletion?.toDate?.();
+    const jourFin = fin ? jourDeInstant(fin, timezone.value) : t.dateEcheance;
+    return !!jourFin && jourFin >= jour.value;
+  }
+  return !t.dateEcheance || t.dateEcheance >= jour.value;
+}
+
 const tachesTriees = computed(() =>
   taches.value
+    .filter(visible)
     .filter((t) => periodeChoisie.value === 'toutes' || t.periodeId === periodeChoisie.value)
     .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
 );
@@ -178,13 +197,13 @@ async function charger(force = false) {
   if (!uid) return;
 
   actionError.value = '';
-  try {
-    const profil = await loadUserProfile();
-    if (profil?.timezone) timezone.value = profil.timezone;
-  } catch {
-    /* fuseau du navigateur par défaut */
-  }
-  await todo.charger(uid, force);
+  // Profil et tâches en parallèle : le profil est en cache et partagé avec useTodo.
+  const [profil] = await Promise.all([
+    loadUserProfile().catch(() => null), // fuseau du navigateur par défaut
+    todo.charger(uid, force),
+  ]);
+  if (profil?.timezone) timezone.value = profil.timezone;
+  jour.value = jourDansFuseau(timezone.value);
 }
 
 async function rafraichir(event: CustomEvent) {

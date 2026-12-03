@@ -281,9 +281,10 @@ async function soumettre() {
 
   creating.value = true;
   try {
-    const nouvelle = await creerTache(uid, timezone, payload, editionId.value ?? undefined);
+    const { tache: nouvelle, occurrence } = await creerTache(uid, timezone, payload, editionId.value ?? undefined);
     if (editionId.value) todo.retirerTache(editionId.value);
     todo.ajouterTache(nouvelle);
+    todo.majProgression(nouvelle.id, occurrence); // progression reprise visible sans rechargement
     if (editionId.value) {
       await router.replace('/gestion-taches');
       return;

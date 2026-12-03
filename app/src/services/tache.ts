@@ -11,12 +11,14 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { debutOccurrence, dureeDepuis, estTerminee, majStreak, type StreakMaj } from './suivi';
 import type {
   PeriodeId,
   Tache,
   NouvelleTache,
   NouvelleOccurrence,
   NouvelleStatsJour,
+  Occurrence,
 } from '@/types/todo';
 
 /** Ce que l'utilisateur saisit dans le formulaire */
@@ -78,88 +80,151 @@ export async function getTachesActives(userId: string): Promise<Tache[]> {
 /**
  * Crée en UNE transaction :
  *  1. la tâche
- *  2. sa première occurrence (période en cours)
+ *  2. son occurrence de la période en cours
  *  3. la mise à jour de stats_jour (tâches journalières uniquement)
+ *
+ * Modification (`remplacerId`) : une nouvelle version remplace l'ancienne.
+ *  - Même période en cours : la progression de l'occurrence en cours est
+ *    reprise par la nouvelle version (l'ancienne occurrence est supprimée).
+ *  - Journalière → journalière : la série (streak) est conservée.
+ *  - stats_jour retire l'ancienne version du jour avant d'ajouter la nouvelle.
  */
 export async function creerTache(
   userId: string,
   timezone: string,
   form: TacheForm,
   remplacerId?: string
-): Promise<Tache> {
+): Promise<{ tache: Tache; occurrence: Occurrence }> {
   const jour = jourDansFuseau(timezone);
   const datePeriode = premierJourPeriode(form.periodeId, jour, form.dateEcheance);
+  const maintenant = Timestamp.now();
 
   const tacheRef = doc(collection(db, 'taches')); // ID automatique
   const occRef = doc(db, 'occurrences', `${tacheRef.id}_${datePeriode}`);
-  const statsRef = doc(db, 'stats_jour', `${userId}_${datePeriode}`);
+  const statsRef = doc(db, 'stats_jour', `${userId}_${jour}`); // concerne les journalières
   const journaliere = form.periodeId === 'journaliere';
 
-  const nouvelleTache: NouvelleTache = {
-    userId,
-    periodeId: form.periodeId,
-    categorieId: form.categorieId,
-    categorieLibelle: form.categorieLibelle,
-    libelle: form.libelle.trim(),
-    description: form.description,
-    valeur: form.valeur,
-    dateEcheance: form.dateEcheance,
-    actif: true,
-    streakActuel: 0,
-    meilleurStreak: 0,
-    derniereCompletion: null,
-  };
-
-  const occurrence: NouvelleOccurrence = {
-    userId,
-    tacheId: tacheRef.id,
-    libelle: nouvelleTache.libelle,
-    periodeId: form.periodeId,
-    categorieId: form.categorieId,
-    valeur: form.valeur,
-    datePeriode,
-    dateDebut: null,
-    dateCompletion: null,
-    dureeMinutes: null,
-    complete: false,
-    valeurRealisee:0
-  };
-
-  await runTransaction(db, async (tx) => {
-    // Toutes les lectures AVANT les écritures
+  const { nouvelleTache, occurrence } = await runTransaction(db, async (tx) => {
+    // ----- Lectures (toutes AVANT les écritures) -----
     const ancienneRef = remplacerId ? doc(db, 'taches', remplacerId) : null;
-    const ancienne = ancienneRef ? await tx.get(ancienneRef) : null;
-    if (ancienneRef && (!ancienne?.exists() || ancienne.data().userId !== userId || ancienne.data().remplaceePar)) {
+    const ancienneSnap = ancienneRef ? await tx.get(ancienneRef) : null;
+    const ancienne = ancienneSnap?.exists() ? (ancienneSnap.data() as NouvelleTache & { createdAt?: Timestamp }) : null;
+    if (ancienneRef && (!ancienne || ancienne.userId !== userId || ancienne.remplaceePar)) {
       throw new Error('Cette version ne peut plus être modifiée.');
     }
-    const statsSnap = journaliere ? await tx.get(statsRef) : null;
-    if (ancienneRef) tx.update(ancienneRef, { actif: false, remplaceePar: tacheRef.id });
 
+    // Occurrence en cours de l'ancienne version
+    const ancPeriode = ancienne ? premierJourPeriode(ancienne.periodeId, jour, ancienne.dateEcheance) : null;
+    const ancOccRef = ancienne ? doc(db, 'occurrences', `${remplacerId}_${ancPeriode}`) : null;
+    const ancOccSnap = ancOccRef ? await tx.get(ancOccRef) : null;
+    const ancOcc = ancOccSnap?.exists() ? (ancOccSnap.data() as NouvelleOccurrence) : null;
+    const ancJournaliere = ancienne?.periodeId === 'journaliere';
+
+    // Reprise de la progression si la période en cours est la même
+    const reprise =
+      ancienne && ancOcc && ancienne.periodeId === form.periodeId && ancPeriode === datePeriode ? ancOcc : null;
+    // L'ancienne occurrence disparaît si elle est reprise, ou si c'est une
+    // journalière non terminée (elle fausserait les stats du jour).
+    const supprimerAncOcc = !!ancOcc && (!!reprise || (ancJournaliere && !ancOcc.complete));
+    const retirerDesStats = !!ancOcc && ancJournaliere && supprimerAncOcc;
+
+    const statsSnap = journaliere || retirerDesStats ? await tx.get(statsRef) : null;
+
+    // ----- Nouvelle occurrence -----
+    const realisee = reprise?.valeurRealisee ?? 0;
+    const etaitComplete = reprise?.complete ?? false;
+    const complete = reprise ? estTerminee(form.valeur, realisee) : false;
+    const debut = debutOccurrence(form.periodeId, datePeriode, ancienne?.createdAt ?? maintenant, timezone);
+
+    const occurrence: NouvelleOccurrence = {
+      userId,
+      tacheId: tacheRef.id,
+      libelle: form.libelle.trim(),
+      periodeId: form.periodeId,
+      categorieId: form.categorieId,
+      valeur: form.valeur,
+      datePeriode,
+      dateDebut: reprise?.dateDebut ?? null,
+      dateCompletion: complete ? (etaitComplete ? reprise?.dateCompletion ?? maintenant : maintenant) : null,
+      dureeMinutes: complete
+        ? etaitComplete
+          ? reprise?.dureeMinutes ?? null
+          : dureeDepuis(debut, maintenant)
+        : null,
+      complete,
+      valeurRealisee: realisee,
+    };
+
+    // ----- Série : conservée d'une version journalière à l'autre -----
+    let streak: StreakMaj = { streakActuel: 0, meilleurStreak: 0, derniereCompletion: null, meilleurAvantJour: null };
+    if (journaliere && ancJournaliere && ancienne) {
+      streak = {
+        streakActuel: ancienne.streakActuel ?? 0,
+        meilleurStreak: ancienne.meilleurStreak ?? 0,
+        derniereCompletion: ancienne.derniereCompletion ?? null,
+        meilleurAvantJour: ancienne.meilleurAvantJour ?? null,
+      };
+      // Le nouvel objectif peut terminer (ou ne plus terminer) la journée.
+      streak = majStreak(streak, jour, complete, etaitComplete) ?? streak;
+    }
+
+    const nouvelleTache: NouvelleTache = {
+      userId,
+      periodeId: form.periodeId,
+      categorieId: form.categorieId,
+      categorieLibelle: form.categorieLibelle,
+      libelle: form.libelle.trim(),
+      description: form.description,
+      valeur: form.valeur,
+      dateEcheance: form.dateEcheance,
+      actif: true,
+      ...streak,
+    };
+
+    // ----- Écritures -----
+    if (ancienneRef) tx.update(ancienneRef, { actif: false, remplaceePar: tacheRef.id });
+    if (ancOccRef && supprimerAncOcc) tx.delete(ancOccRef);
     tx.set(tacheRef, { ...nouvelleTache, createdAt: serverTimestamp() });
     tx.set(occRef, occurrence);
 
-    if (journaliere) {
-      const s: NouvelleStatsJour = (statsSnap?.data() as NouvelleStatsJour | undefined) ?? {
+    if (statsSnap) {
+      const s: NouvelleStatsJour = (statsSnap.data() as NouvelleStatsJour | undefined) ?? {
         userId,
-        jour: datePeriode,
+        jour,
         total: 0,
         terminees: 0,
         taux: 0,
         valeurTotale: 0,
         valeurTerminee: 0,
       };
-      const total = s.total + 1;
-      tx.set(statsRef, {
-        ...s,
-        total,
-        valeurTotale: s.valeurTotale + form.valeur,
-        taux: Math.round((100 * s.terminees) / total),
-      });
+      if (retirerDesStats && ancOcc) {
+        s.total -= 1;
+        s.valeurTotale -= ancOcc.valeur;
+        if (ancOcc.complete) s.terminees -= 1;
+        s.valeurTerminee -= Math.min(ancOcc.valeurRealisee, ancOcc.valeur);
+      }
+      if (journaliere) {
+        s.total += 1;
+        s.valeurTotale += form.valeur;
+        if (complete) s.terminees += 1;
+        s.valeurTerminee += Math.min(realisee, form.valeur);
+      }
+      s.total = Math.max(0, s.total);
+      s.terminees = Math.min(Math.max(0, s.terminees), s.total);
+      s.valeurTotale = Math.max(0, s.valeurTotale);
+      s.valeurTerminee = Math.max(0, s.valeurTerminee);
+      s.taux = s.total ? Math.round((100 * s.terminees) / s.total) : 0;
+      tx.set(statsRef, s);
     }
+
+    return { nouvelleTache, occurrence };
   });
 
-  // Objet pour l'affichage local (createdAt approximatif jusqu'au prochain chargement)
-  return { id: tacheRef.id, ...nouvelleTache, createdAt: Timestamp.now() };
+  // Objets pour l'affichage local (createdAt approximatif jusqu'au prochain chargement)
+  return {
+    tache: { id: tacheRef.id, ...nouvelleTache, createdAt: maintenant },
+    occurrence: { id: occRef.id, ...occurrence },
+  };
 }
 /** Désactivation logique : conserver la tâche et tout son historique. */
 export async function desactiverTache(userId: string, tacheId: string): Promise<void> {

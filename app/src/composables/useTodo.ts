@@ -34,10 +34,13 @@ export function useTodo() {
       chargement.value = true;
       erreur.value = '';
       try {
-        const [t, p, c] = await Promise.allSettled([
+        // Le profil (pour le fuseau) est lu en même temps que le reste,
+        // et non après : un aller-retour réseau de moins.
+        const [t, p, c, profil] = await Promise.allSettled([
           getTachesActives(uid),
           getPeriodes(),
           getCategories(uid),
+          loadUserProfile(),
         ]);
         if (currentUser.value?.uid !== uid) return;
 
@@ -50,15 +53,10 @@ export function useTodo() {
           return;
         }
 
-        // Le profil est mis en cache dans auth.ts : pas de lecture réseau ici.
-        let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        try {
-          const profil = await loadUserProfile();
-          if (profil?.timezone) timezone = profil.timezone;
-        } catch {
-          /* fuseau du navigateur par défaut */
-        }
-        if (currentUser.value?.uid !== uid) return;
+        // Fuseau du navigateur par défaut si le profil n'a pas pu être lu.
+        const timezone =
+          (profil.status === 'fulfilled' && profil.value?.timezone) ||
+          Intl.DateTimeFormat().resolvedOptions().timeZone;
 
         const actives = t.value;
         const prog = await getProgressions(uid, timezone, actives).catch((cause) => {

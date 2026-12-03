@@ -1,5 +1,6 @@
 import { collection, getDocs, query, where, Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
+import { jourSuivant, minuitDansFuseau } from './suivi';
 import type { NouvelleOccurrence, PeriodeId } from '@/types/todo';
 
 export interface Accomplie {
@@ -10,17 +11,23 @@ export interface Accomplie {
   categorieLibelle: string | null;
   valeurRealisee: number;
   valeurObjectif: number;
+  datePeriode: string; // 'YYYY-MM-DD' : début de la période (ou échéance)
+  dateCompletion: Date | null;
+  dureeMinutes: number | null;
 }
 
-// jourIso = 'YYYY-MM-DD' (jour dans le fuseau de l'utilisateur)
+/**
+ * Occurrences terminées pendant le jour `jourIso` ('YYYY-MM-DD').
+ * Les bornes du jour sont calculées dans le fuseau du profil, comme le reste de l'app.
+ */
 export async function getAccompliesLe(
   uid: string,
   jourIso: string,
+  timezone: string,
   categories: Record<string, string> = {}
 ): Promise<Accomplie[]> {
-  const [a, m, j] = jourIso.split('-').map(Number);
-  const debut = new Date(a, m - 1, j, 0, 0, 0);
-  const fin = new Date(a, m - 1, j + 1, 0, 0, 0);
+  const debut = minuitDansFuseau(jourIso, timezone);
+  const fin = minuitDansFuseau(jourSuivant(jourIso), timezone);
 
   const snap = await getDocs(
     query(
@@ -41,6 +48,9 @@ export async function getAccompliesLe(
       categorieLibelle: o.categorieId ? categories[o.categorieId] ?? null : null,
       valeurRealisee: o.valeurRealisee,
       valeurObjectif: o.valeur,
+      datePeriode: o.datePeriode,
+      dateCompletion: o.dateCompletion?.toDate?.() ?? null,
+      dureeMinutes: typeof o.dureeMinutes === 'number' ? o.dureeMinutes : null,
     };
   });
 }

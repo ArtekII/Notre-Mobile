@@ -150,6 +150,8 @@ import { currentUser, loadUserProfile } from '@/services/auth';
 import { FENETRE, type PeriodeManquee } from '@/services/manques.service';
 import { getAccompliesLe, type Accomplie } from '@/services/accomplies.service';
 import { detailCourant } from '@/services/detail.store';
+import { jourDansFuseau } from '@/services/tache';
+import { streakAffiche } from '@/services/suivi';
 import type { PeriodeId } from '@/types/todo';
 
 const router = useRouter();
@@ -166,11 +168,17 @@ const periodeChoisie = ref<string>('toutes');
 const vue = ref<string>('manquees');
 const accomplies = ref<Accomplie[]>([]);
 const chargementJour = ref(false);
+// Fuseau du profil (celui du navigateur en attendant qu'il soit chargé).
+const timezone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone);
+
+async function fuseauProfil(): Promise<string> {
+  const profil = await loadUserProfile().catch(() => null); // en cache après la 1re lecture
+  if (profil?.timezone) timezone.value = profil.timezone;
+  return timezone.value;
+}
 
 function aujourdhuiIso(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return jourDansFuseau(timezone.value);
 }
 const jourChoisi = ref<string>(aujourdhuiIso());
 
@@ -212,7 +220,7 @@ async function chargerJour() {
   const promesse = (async () => {
     chargementJour.value = true;
     try {
-      accomplies.value = await getAccompliesLe(uid, jour);
+      accomplies.value = await getAccompliesLe(uid, jour, await fuseauProfil());
     } catch (e) {
       console.error('[accomplies]', e);
       accomplies.value = [];
@@ -300,7 +308,7 @@ function ouvrirManquee(m: PeriodeManquee) {
     completeLe: null,
     duree: null,
     echeance: t.dateEcheance ? fmt(t.dateEcheance, { day: 'numeric', month: 'long', year: 'numeric' }) : null,
-    streak: t.periodeId === 'journaliere' ? t.streakActuel : null,
+    streak: t.periodeId === 'journaliere' ? streakAffiche(t, aujourdhuiIso()) : null,
     meilleurStreak: t.periodeId === 'journaliere' ? t.meilleurStreak : null,
   };
   void router.push('/tache-detail');
@@ -317,11 +325,11 @@ function ouvrirAccomplie(a: Accomplie) {
     quand: quandPeriode(a.periodeId, a.datePeriode, null, 'Accomplie'),
     progression: progression(a.valeurRealisee, a.valeurObjectif, true),
     completeLe: a.dateCompletion
-      ? a.dateCompletion.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })
+      ? a.dateCompletion.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short', timeZone: timezone.value })
       : null,
-    duree: a.dureeMinutes !== null ? formatDuree(a.dureeMinutes) : null,
+    duree: a.dureeMinutes != null ? formatDuree(a.dureeMinutes) : null,
     echeance: t?.dateEcheance ? fmt(t.dateEcheance, { day: 'numeric', month: 'long', year: 'numeric' }) : null,
-    streak: t && a.periodeId === 'journaliere' ? t.streakActuel : null,
+    streak: t && a.periodeId === 'journaliere' ? streakAffiche(t, aujourdhuiIso()) : null,
     meilleurStreak: t && a.periodeId === 'journaliere' ? t.meilleurStreak : null,
   };
   void router.push('/tache-detail');
@@ -339,22 +347,19 @@ async function charger(force = false) {
 
   error.value = '';
   try {
-    let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    try {
-      const profil = await loadUserProfile();
-      if (profil?.timezone) timezone = profil.timezone;
-    } catch {
-      /* fuseau du navigateur par défaut */
-    }
-
-    // Le store évite de relire Firestore si les données sont déjà en cache.
-    await todo.charger(uid, force);
+    // Profil et tâches en parallèle. Le store évite de relire Firestore si les
+    // données sont déjà en cache.
+    const [profil] = await Promise.all([
+      loadUserProfile().catch(() => null), // fuseau du navigateur par défaut
+      todo.charger(uid, force),
+    ]);
+    if (profil?.timezone) timezone.value = profil.timezone;
     if (currentUser.value?.uid !== uid) return;
     if (todo.erreur.value) {
       error.value = todo.erreur.value;
       return;
     }
-    await todo.chargerManquees(uid, timezone, force);
+    await todo.chargerManquees(uid, timezone.value, force);
   } catch (e) {
     console.error('[tableau de bord]', e);
     error.value = 'Impossible de calculer les tâches non accomplies. Détail dans la console.';
@@ -366,4 +371,4 @@ async function rafraichir(event: CustomEvent) {
   if (vue.value === 'calendrier') await chargerJour();
   (event.target as HTMLIonRefresherElement).complete();
 }
-</script>
+</script>

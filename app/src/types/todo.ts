@@ -54,6 +54,7 @@ export interface Tache {
   streakActuel: number;
   meilleurStreak: number;
   derniereCompletion: string | null; // 'YYYY-MM-DD'
+  meilleurAvantJour?: number | null; // meilleure série avant la réalisation du jour
 }
 
 // ---------- Occurrences ----------
@@ -93,4 +94,4 @@ export interface StatsJour {
 export type NouvelleCategorie = Omit<Categorie, 'id'>;
 export type NouvelleTache = Omit<Tache, 'id' | 'createdAt'>;
 export type NouvelleOccurrence = Omit<Occurrence, 'id'>;
-export type NouvelleStatsJour = Omit<StatsJour, 'id'>;
+export type NouvelleStatsJour = Omit<StatsJour, 'id'>;

@@ -2,6 +2,7 @@
 import { collection, doc, getDocs, query, runTransaction, Timestamp, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { jourDansFuseau, premierJourPeriode } from './tache';
+import { debutOccurrence, dureeDepuis, estTerminee, majStreak, type StreakMaj } from './suivi';
 import type {
   NouvelleOccurrence,
   NouvelleStatsJour,
@@ -10,27 +11,14 @@ import type {
   Tache,
 } from '@/types/todo';
 
-export interface StreakMaj {
-  streakActuel: number;
-  meilleurStreak: number;
-  derniereCompletion: string | null;
-}
-
-function jourPrecedent(jour: string): string {
-  const [y, m, d] = jour.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
-}
+// Réexportés pour les imports existants.
+export { estTerminee, type StreakMaj };
 
 /** Jour, début de période et ID de l'occurrence en cours pour une tâche */
 export function periodeCourante(tache: Tache, timezone: string) {
   const jour = jourDansFuseau(timezone);
   const datePeriode = premierJourPeriode(tache.periodeId, jour, tache.dateEcheance);
   return { jour, datePeriode, occId: `${tache.id}_${datePeriode}` };
-}
-
-/** Une tâche à valeur 0 est une case à cocher : valeurRealisee vaut 0 ou 1. */
-export function estTerminee(valeur: number, valeurRealisee: number): boolean {
-  return valeur === 0 ? valeurRealisee > 0 : valeurRealisee >= valeur;
 }
 
 /** Découpe une liste pour respecter la limite de 10 valeurs d'un `where('champ', 'in', …)`. */
@@ -42,43 +30,20 @@ export function lotsDe<T>(valeurs: T[], taille = 10): T[][] {
 
 // ---------- Lecture : occurrence en cours de chaque tâche ----------
 /**
- * Une seule requête pour toutes les tâches (au lieu d'un getDoc par tâche).
- * Les dates de période courante sont au plus une par type de périodicité :
- * elles tiennent donc dans un `in` Firestore (découpé en lots de 10).
+ * Lit l'occurrence en cours de chaque tâche, puis crée seulement celles des
+ * tâches journalières qui manquent encore aujourd'hui.
+ *
+ * Lecture : une requête `in` par lot de 10 dates (au plus une date par type de
+ * périodicité, donc en pratique une seule requête), lancées en parallèle.
+ * Écriture : la transaction ne s'exécute qu'au premier chargement de la journée
+ * (ou après l'ajout d'une tâche journalière sans occurrence). Les autres
+ * chargements ne font donc plus aucune écriture ni aller-retour supplémentaire.
  */
 export async function getProgressions(
   userId: string,
   timezone: string,
   taches: Tache[]
 ): Promise<Record<string, Occurrence>> {
-  // Materialize every daily task before counting progress, including untouched tasks.
-  const quotidiennes = taches.filter(t => t.periodeId === 'journaliere');
-  if (quotidiennes.length) {
-    const jour = jourDansFuseau(timezone);
-    const statsRef = doc(db, 'stats_jour', `${userId}_${jour}`);
-    await runTransaction(db, async tx => {
-      const stats = await tx.get(statsRef);
-      const refs = quotidiennes.map(t => doc(db, 'occurrences', `${t.id}_${jour}`));
-      const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
-      const s: NouvelleStatsJour = (stats.data() as NouvelleStatsJour | undefined) ?? {
-        userId, jour, total: 0, terminees: 0, taux: 0, valeurTotale: 0, valeurTerminee: 0,
-      };
-      snapshots.forEach((snap, i) => {
-        if (snap.exists()) return;
-        const t = quotidiennes[i];
-        tx.set(refs[i], {
-          userId, tacheId: t.id, libelle: t.libelle, periodeId: t.periodeId,
-          categorieId: t.categorieId, valeur: t.valeur, valeurRealisee: 0,
-          datePeriode: jour, dateDebut: null, dateCompletion: null,
-          dureeMinutes: null, complete: false,
-        });
-        s.total += 1;
-        s.valeurTotale += t.valeur;
-      });
-      s.taux = s.total ? Math.round(100 * s.terminees / s.total) : 0;
-      tx.set(statsRef, s);
-    });
-  }
   if (!taches.length) return {};
 
   const attendues = new Map<string, string>(); // occId -> tacheId
@@ -90,20 +55,87 @@ export async function getProgressions(
   }
 
   const progressions: Record<string, Occurrence> = {};
-  for (const lot of lotsDe([...dates])) {
-    const snap = await getDocs(
-      query(
-        collection(db, 'occurrences'),
-        where('userId', '==', userId),
-        where('datePeriode', 'in', lot)
+  const snaps = await Promise.all(
+    lotsDe([...dates]).map((lot) =>
+      getDocs(
+        query(
+          collection(db, 'occurrences'),
+          where('userId', '==', userId),
+          where('datePeriode', 'in', lot)
+        )
       )
-    );
+    )
+  );
+  for (const snap of snaps) {
     snap.forEach((d) => {
       const tacheId = attendues.get(d.id);
       if (tacheId) progressions[tacheId] = { id: d.id, ...(d.data() as NouvelleOccurrence) };
     });
   }
+
+  // Tâches journalières sans occurrence aujourd'hui : on les matérialise pour
+  // qu'elles comptent dans stats_jour, même si l'utilisateur n'y touche pas.
+  const manquantes = taches.filter((t) => t.periodeId === 'journaliere' && !progressions[t.id]);
+  if (manquantes.length) {
+    try {
+      Object.assign(progressions, await creerOccurrencesDuJour(userId, timezone, manquantes));
+    } catch (cause) {
+      // Hors ligne ou conflit : on garde ce qui a été lu. Ces tâches s'affichent
+      // à 0, et l'occurrence sera créée au prochain chargement ou à la première saisie.
+      console.error('[occurrences du jour]', cause);
+    }
+  }
   return progressions;
+}
+
+/**
+ * Crée en UNE transaction les occurrences du jour manquantes et met à jour
+ * stats_jour. L'existence est revérifiée dans la transaction : si un autre
+ * appareil les a créées entre-temps, elles ne sont pas comptées deux fois.
+ */
+async function creerOccurrencesDuJour(
+  userId: string,
+  timezone: string,
+  quotidiennes: Tache[]
+): Promise<Record<string, Occurrence>> {
+  const jour = jourDansFuseau(timezone);
+  const statsRef = doc(db, 'stats_jour', `${userId}_${jour}`);
+  const refs = quotidiennes.map((t) => doc(db, 'occurrences', `${t.id}_${jour}`));
+
+  return runTransaction(db, async (tx) => {
+    // Toutes les lectures AVANT les écritures, lancées en parallèle.
+    const [stats, ...snapshots] = await Promise.all([tx.get(statsRef), ...refs.map((ref) => tx.get(ref))]);
+    const s: NouvelleStatsJour = (stats.data() as NouvelleStatsJour | undefined) ?? {
+      userId, jour, total: 0, terminees: 0, taux: 0, valeurTotale: 0, valeurTerminee: 0,
+    };
+
+    const resultat: Record<string, Occurrence> = {};
+    let creees = 0;
+    snapshots.forEach((snap, i) => {
+      const t = quotidiennes[i];
+      if (snap.exists()) {
+        resultat[t.id] = { id: snap.id, ...(snap.data() as NouvelleOccurrence) };
+        return;
+      }
+      const occurrence: NouvelleOccurrence = {
+        userId, tacheId: t.id, libelle: t.libelle, periodeId: t.periodeId,
+        categorieId: t.categorieId, valeur: t.valeur, valeurRealisee: 0,
+        datePeriode: jour, dateDebut: null, dateCompletion: null,
+        dureeMinutes: null, complete: false,
+      };
+      tx.set(refs[i], occurrence);
+      resultat[t.id] = { id: refs[i].id, ...occurrence };
+      s.total += 1;
+      s.valeurTotale += t.valeur;
+      creees += 1;
+    });
+
+    if (creees) {
+      s.taux = s.total ? Math.round(100 * s.terminees / s.total) : 0;
+      tx.set(statsRef, s);
+    }
+    return resultat;
+  });
 }
 
 // ---------- Écriture : enregistrer ce qui a été fait ----------
@@ -151,12 +183,11 @@ export async function enregistrerProgression(
       datePeriode,
       dateDebut,
       dateCompletion: complete ? (etaitComplete ? avant?.dateCompletion ?? maintenant : maintenant) : null,
+      // Délai depuis le début de l'occurrence (et non depuis la première saisie).
       dureeMinutes: complete
         ? etaitComplete
           ? avant?.dureeMinutes ?? null
-          : dateDebut
-            ? Math.round((maintenant.toMillis() - dateDebut.toMillis()) / 60000)
-            : null
+          : dureeDepuis(debutOccurrence(tache.periodeId, datePeriode, tache.createdAt, timezone), maintenant)
         : null,
       complete,
       valeurRealisee: realisee,
@@ -197,28 +228,8 @@ export async function enregistrerProgression(
     // --- 3. streak (journalières uniquement) ---
     let streak: StreakMaj | null = null;
     if (journaliere && tacheSnap?.exists()) {
-      const t = tacheSnap.data() as NouvelleTache;
-      let streakActuel = t.streakActuel ?? 0;
-      let meilleurStreak = t.meilleurStreak ?? 0;
-      let derniere = t.derniereCompletion ?? null;
-      let change = false;
-
-      if (complete && !etaitComplete && derniere !== jour) {
-        streakActuel = derniere === jourPrecedent(jour) ? streakActuel + 1 : 1;
-        meilleurStreak = Math.max(meilleurStreak, streakActuel);
-        derniere = jour;
-        change = true;
-      } else if (!complete && etaitComplete && derniere === jour) {
-        // annulation de la complétion du jour
-        streakActuel = Math.max(0, streakActuel - 1);
-        derniere = streakActuel > 0 ? jourPrecedent(jour) : null;
-        change = true;
-      }
-
-      if (change) {
-        streak = { streakActuel, meilleurStreak, derniereCompletion: derniere };
-        tx.update(tacheRef, streak);
-      }
+      streak = majStreak(tacheSnap.data() as NouvelleTache, jour, complete, etaitComplete);
+      if (streak) tx.update(tacheRef, { ...streak });
     }
 
     return { occurrence: { id: occId, ...occurrence }, streak };
